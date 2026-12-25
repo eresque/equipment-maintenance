@@ -337,3 +337,56 @@ def test_page_boundaries_and_visibility():
     )
     assert op.get("/requests?equipment_id=9").json()["total"] == 0
     assert other.get(R + "/events").status_code == 404
+
+
+def test_sort_across_pages_with_ties():
+    op = client("operator11")
+    dispatcher = client("dispatcher31")
+    ids = [create(op, key=str(i)).json()["id"] for i in range(3)]
+    early = datetime.now(UTC) + timedelta(days=1)
+    for id, priority, days in zip(ids, ["high", "low", "low"], [1, 0, 0]):
+        fields = dict(
+            assign(),
+            priority=priority,
+            due_at=(early + timedelta(days=days)).isoformat(),
+        )
+        assert dispatcher.post(f"/requests/{id}/assign", json=fields).status_code == 200
+
+    for sort, expected in [
+        ("due_at", [ids[2], ids[1], ids[0], 107]),
+        ("priority", [ids[0], ids[2], ids[1], 107]),
+    ]:
+        rows = [
+            dispatcher.get(f"/requests?sort={sort}&page={p}&limit=1").json()["items"][0]
+            for p in range(1, 5)
+        ]
+        assert [row["id"] for row in rows] == expected
+    assert dispatcher.get("/requests?sort=name").status_code == 422
+
+
+def test_rejected_transition_preserves_version_and_history():
+    dispatcher = client("dispatcher31")
+    op = client("operator11")
+    assert dispatcher.post(R + "/accept", json={"version": 1}).status_code == 409
+    assert op.patch(R, json={"version": 1, "description": "   "}).status_code == 422
+    assert (
+        op.post(R + "/cancel", json={"version": 1, "reason": "Ошибка"}).status_code
+        == 200
+    )
+    assert op.patch(R, json={"version": 2, "description": "Правка"}).status_code == 409
+    assert op.get(R).json()["version"] == 2
+    assert [row["action"] for row in op.get(R + "/events").json()] == [
+        "create",
+        "cancel",
+    ]
+
+
+def test_invalid_database_values_are_rejected_before_write():
+    op = client("operator11")
+    assert create(op, description="Насос\x00").status_code == 422
+    assert op.get("/requests", params={"q": "\x00"}).status_code == 422
+    assert op.get("/requests/999999999999999999999").status_code == 422
+    assert op.get("/requests").json()["total"] == 1
+    admin = client("admin41")
+    assert admin.patch("/sites/1", json={"name": "Цех\x00"}).status_code == 422
+    assert admin.patch("/accounts/11", json={"site_id": 2**40}).status_code == 422

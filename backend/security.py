@@ -5,7 +5,7 @@ from typing import Annotated
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.security import APIKeyCookie
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from db import engine, hasher, one, query
 
 
@@ -20,8 +20,18 @@ class Error(BaseModel):
     field: str | None = None
 
 
+RecordId = Annotated[int, Field(gt=0, le=2147483647)]
+
+
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @field_validator("*")
+    @classmethod
+    def postgres_text(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("Недопустимый символ в тексте")
+        return value
 
 
 class Login(Input):

@@ -137,11 +137,13 @@ function Workspace({
   const [filter, setFilter] = useState('all')
   const [q, setQ] = useState('')
   const [priority, setPriority] = useState('')
+  const [order, setOrder] = useState('id')
   const [tech, setTech] = useState('')
   const [machine, setMachine] = useState('')
   const [page, setPage] = useState(1)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [results, setResults] = useState<Ticket[]>([])
+  const [queueFailed, setQueueFailed] = useState(false)
   const [total, setTotal] = useState(0)
   const [equipment, setEquipment] = useState<Equipment[]>([])
   const [techs, setTechs] = useState<Named[]>([])
@@ -157,12 +159,13 @@ function Workspace({
     history.replaceState(null, '', typeof id === 'number' ? '#' + id : '/')
     setModal(id)
   }
-  const params = queryString(q, filter, priority, tech, machine, page)
+  const params = queryString(q, filter, priority, tech, machine, page, order)
   const registry = role === 'dispatcher' || role === 'operator'
   useEffect(() => {
     if (admin || view !== 'queue') return
     let active = true
     setLoading(true)
+    setQueueFailed(false)
     setError('')
     const timer = setTimeout(() => {
       api<{ items: Ticket[]; total: number }>('/requests?' + params)
@@ -175,6 +178,8 @@ function Workspace({
         .catch((err) => {
           if (active) {
             setResults([])
+            setTotal(0)
+            setQueueFailed(true)
             setError(err.message)
           }
         })
@@ -236,6 +241,7 @@ function Workspace({
     setPriority('')
     setMachine('')
     setTech('')
+    setOrder('id')
     setPage(1)
   }
   function go(target: string) {
@@ -356,6 +362,7 @@ function Workspace({
                   <Search />
                   <input
                     type="search"
+                    maxLength={100}
                     value={q}
                     aria-label="Поиск заявок"
                     onChange={(e) => {
@@ -414,6 +421,18 @@ function Workspace({
                       </option>
                     ))}
                   </select>
+                  <select
+                    aria-label="Сортировка"
+                    value={order}
+                    onChange={(e) => {
+                      setPage(1)
+                      setOrder(e.target.value)
+                    }}
+                  >
+                    <option value="id">Сначала новые</option>
+                    <option value="due_at">По сроку</option>
+                    <option value="priority">По приоритету</option>
+                  </select>
                 </div>
               </div>
               <div className="grid titles">
@@ -471,7 +490,7 @@ function Workspace({
                 </div>
               )}
               <footer>
-                <span>{loading ? 'Загрузка…' : 'Найдено ' + total}</span>
+                <span>{loading ? 'Загрузка…' : queueFailed ? 'Очередь недоступна' : 'Найдено ' + total}</span>
                 {(total > 25 || page > 1) && (
                   <div className="buttons">
                     <button disabled={page === 1} onClick={() => setPage(page - 1)}>
