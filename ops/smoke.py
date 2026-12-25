@@ -6,6 +6,7 @@ import json
 import os
 import ssl
 import sys
+from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler, Request
 
 BASE = "https://web/api/v1"
@@ -45,6 +46,14 @@ def client(login):
 
 
 def check(mode):
+    public = build_opener(HTTPSHandler(context=tls))
+    with public.open("https://web/", timeout=10) as page:
+        assert page.status == 200 and b"/assets/" in page.read()
+    try:
+        public.open(BASE + "/requests", timeout=10)
+        raise AssertionError("Queue requires a session")
+    except HTTPError as error:
+        assert error.code == 401
     dispatch = client("dispatcher31")
     assert dispatch("/health") == {"ok": True}
     if mode == "read":

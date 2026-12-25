@@ -15,6 +15,10 @@ latest() {
 snapshot() (
     flock -n 9 || exit 1
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    # Keep chronological order even if two manual snapshots start in one second.
+    case "$(latest)" in
+        "./dump-$stamp-"*) sleep 1; stamp=$(date -u +%Y%m%dT%H%M%SZ);;
+    esac
     tmp=$(mktemp .pending-XXXXXX)
     file="dump-$stamp-${tmp#.pending-}.dump"
     trap 'rm -f -- "$tmp"' EXIT
@@ -67,7 +71,7 @@ case "${1:-}" in
         last=$(latest)
         [ -n "$last" ] && [ -s "$last.sha256" ] || exit 1
         age=$(( $(date +%s) - $(stat -c %Y "$last") ))
-        [ "$age" -le "$((INTERVAL_SECONDS + 120))" ]
+        [ "$age" -ge 0 ] && [ "$age" -le "$((INTERVAL_SECONDS + 120))" ]
         ;;
     verify|restore) restore "${2:-}" "$1" ;;
     schedule)

@@ -67,8 +67,13 @@ try {
     Invoke-DrillCompose exec -T backup sh /ops/archive.sh verify
     Invoke-DrillCompose exec -T backup sh /ops/check-archive.sh
     Invoke-DrillCompose stop redis
-    docker @compose exec -T monitor python /ops/monitor.py check
+    $degraded = docker @compose exec -T monitor python /ops/monitor.py check
     if ($LASTEXITCODE -ne 1) { throw 'Missing Redis failure signal' }
+    Write-Output $degraded
+    $sample = $degraded | ConvertFrom-Json
+    if ($sample.redis -ne $false -or !$sample.https_db -or $sample.ok -ne $false) {
+        throw 'Unexpected monitor response'
+    }
     Invoke-DrillCompose run --rm --no-deps smoke
     Invoke-DrillCompose up -d --wait redis
     Invoke-DrillCompose exec -T monitor python /ops/monitor.py check

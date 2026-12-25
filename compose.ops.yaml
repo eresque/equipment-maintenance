@@ -63,6 +63,11 @@ services:
     <<: *runtime
     image: techpost-web:${RELEASE:?Set RELEASE to a Git commit}
     pull_policy: never
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     ports:
       - "127.0.0.1:${OPS_PORT-8443}:443"
     volumes:
