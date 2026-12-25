@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter
 from pydantic import Field, SecretStr, create_model
 from db import hasher, one, query
-from security import DB, User, Input, Profile, Problem, audit, require
+from security import DB, User, RecordId, Input, Profile, Problem, audit, require
 
 router = APIRouter()
 Name = Annotated[str, Field(min_length=1, max_length=100)]
@@ -19,7 +19,7 @@ class Item(Named):
 class Equipment(Named):
     inventory_no: str = Field(min_length=1, max_length=50)
     model: str = Field(default="", max_length=100)
-    site_id: int
+    site_id: RecordId
     active: bool = True
 
 
@@ -30,7 +30,7 @@ class Machine(Equipment):
 class Account(Named):
     login: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,50}$")
     password: SecretStr = Field(min_length=12, max_length=128)
-    site_id: int
+    site_id: RecordId
     role: Literal["admin", "operator", "dispatcher", "technician"]
     active: bool = True
 
@@ -60,7 +60,7 @@ def routes(table, form, output, writer):
         ).all()
 
     @router.get(path + "/{id}", response_model=output, name="read_" + table)
-    def read(id: int, db: DB, user: User):
+    def read(id: RecordId, db: DB, user: User):
         row = one(
             db,
             f"SELECT {fields} FROM {table} WHERE id=:id AND {scope(user)}",
@@ -126,7 +126,7 @@ def routes(table, form, output, writer):
         return save(db, user, data)
 
     @router.patch(path + "/{id}", response_model=output, name="edit_" + table)
-    def edit(id: int, data: patch, db: DB, user: User):
+    def edit(id: RecordId, data: patch, db: DB, user: User):
         return save(db, user, data, id)
 
 
@@ -137,7 +137,7 @@ routes("categories", Named, Item, "admin")
 
 
 @router.delete("/categories/{id}", status_code=204)
-def delete_category(id: int, db: DB, user: User):
+def delete_category(id: RecordId, db: DB, user: User):
     require(user, "admin")
     if not one(db, "DELETE FROM categories WHERE id=:id RETURNING id", id=id):
         raise Problem(404, "Категория не найдена")

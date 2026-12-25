@@ -5,7 +5,7 @@ from summary_cache import cache, FIELDS, TTL, summary_key
 from pydantic import AwareDatetime, BaseModel, Field
 from request_repository import PostgresRepository, ORDERS
 from request_service import RequestService
-from security import DB, User, Input
+from security import DB, User, RecordId, Input
 
 router = APIRouter()
 Note = Annotated[str, Field(min_length=1, max_length=500)]
@@ -14,7 +14,7 @@ Status = Literal["new", "assigned", "working", "review", "closed", "cancelled"]
 
 
 class Create(Input):
-    equipment_id: int
+    equipment_id: RecordId
     description: Note
 
 
@@ -39,8 +39,8 @@ class Comment(Version):
 
 
 class Assignment(Version):
-    technician_id: int
-    category_id: int
+    technician_id: RecordId
+    category_id: RecordId
     priority: Priority
     due_at: AwareDatetime
 
@@ -50,8 +50,8 @@ class Ticket(Create):
     version: int
     author_id: int
     created_at: datetime
-    technician_id: int | None
-    category_id: int | None
+    technician_id: RecordId | None
+    category_id: RecordId | None
     priority: Priority | None
     due_at: datetime | None
     status: Status
@@ -84,10 +84,10 @@ class Event(BaseModel):
 def listing(
     db: DB,
     user: User,
-    q: str = Query("", max_length=100),
+    q: str = Query("", max_length=100, pattern=r"^[^\x00]*$"),
     status: Status | None = None,
-    technician_id: int | None = None,
-    equipment_id: int | None = None,
+    technician_id: RecordId | None = None,
+    equipment_id: RecordId | None = None,
     priority: Priority | None = None,
     overdue: bool | None = None,
     sort: Literal["id", "due_at", "priority"] = "id",
@@ -131,12 +131,12 @@ def summary(db: DB, user: User, response: Response):
 
 
 @router.get("/requests/{id}", response_model=Ticket)
-def detail(id: int, db: DB, user: User):
+def detail(id: RecordId, db: DB, user: User):
     return PostgresRepository(db, user).get_visible(id)
 
 
 @router.get("/requests/{id}/events", response_model=list[Event])
-def events(id: int, db: DB, user: User):
+def events(id: RecordId, db: DB, user: User):
     return PostgresRepository(db, user).events(id)
 
 
@@ -155,7 +155,7 @@ def command(action, model):
     method = router.patch if action == "edit" else router.post
 
     @method(path, response_model=Ticket, name=action + "_request")
-    def apply(id: int, data: model, db: DB, user: User):
+    def apply(id: RecordId, data: model, db: DB, user: User):
         return RequestService(PostgresRepository(db, user)).apply(id, action, data)
 
 

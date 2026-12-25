@@ -379,3 +379,14 @@ def test_rejected_transition_preserves_version_and_history():
         "create",
         "cancel",
     ]
+
+
+def test_invalid_database_values_are_rejected_before_write():
+    op = client("operator11")
+    assert create(op, description="Насос\x00").status_code == 422
+    assert op.get("/requests", params={"q": "\x00"}).status_code == 422
+    assert op.get("/requests/999999999999999999999").status_code == 422
+    assert op.get("/requests").json()["total"] == 1
+    admin = client("admin41")
+    assert admin.patch("/sites/1", json={"name": "Цех\x00"}).status_code == 422
+    assert admin.patch("/accounts/11", json={"site_id": 2**40}).status_code == 422
