@@ -1,0 +1,131 @@
+queue SELECT count(*) AS n FROM requests r WHERE true {}
+Aggregate  (cost=219.28..219.29 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=11
+  ->  Index Only Scan using requests_author_id_retry_key_key on requests r  (cost=0.29..194.28 rows=10000 width=0) (actual rows=10000 loops=1)
+        Heap Fetches: 0
+        Buffers: shared hit=11
+Planning Time: 0.143 ms
+Execution Time: 1.585 ms
+
+queue WITH page_ids AS MATERIALIZED (SELECT r.id FROM requests r WHERE true ORDER BY r.id DESC LIMIT %(limit)s OFFSET %(offset)s) SELECT r.id,r.version,r.author_id,r.equipment_id,r.description,r.created_at,r.status, r.technician_id,r.category_id,r.priority,r.due_at,e.name AS equipment_name,e.inventory_no, a.name AS technician,c.name AS category,s.name AS site,(r.due_at IS NOT NULL AND r.due_at<now() AND r.status NOT IN ('closed','cancelled')) AS overdue FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id JOIN page_ids p ON p.id=r.id ORDER BY r.id DESC {'limit': 25, 'offset': 0}
+Nested Loop Left Join  (cost=1.86..193.90 rows=25 width=1111) (actual rows=25 loops=1)
+  Buffers: shared hit=140
+  CTE page_ids
+    ->  Limit  (cost=0.29..0.96 rows=25 width=4) (actual rows=25 loops=1)
+          Buffers: shared hit=3
+          ->  Index Only Scan Backward using requests_pkey on requests r_1  (cost=0.29..270.29 rows=10000 width=4) (actual rows=25 loops=1)
+                Heap Fetches: 0
+                Buffers: shared hit=3
+  ->  Nested Loop Left Join  (cost=0.74..191.80 rows=25 width=892) (actual rows=25 loops=1)
+        Buffers: shared hit=138
+        ->  Nested Loop  (cost=0.59..190.69 rows=25 width=674) (actual rows=25 loops=1)
+              Buffers: shared hit=134
+              ->  Nested Loop  (cost=0.44..177.33 rows=25 width=460) (actual rows=25 loops=1)
+                    Buffers: shared hit=84
+                    ->  Nested Loop  (cost=0.29..176.06 rows=25 width=120) (actual rows=25 loops=1)
+                          Buffers: shared hit=78
+                          ->  CTE Scan on page_ids p  (cost=0.00..0.50 rows=25 width=4) (actual rows=25 loops=1)
+                                Buffers: shared hit=3
+                          ->  Index Scan using requests_pkey on requests r  (cost=0.29..7.02 rows=1 width=120) (actual rows=1 loops=25)
+                                Index Cond: (id = p.id)
+                                Buffers: shared hit=75
+                    ->  Memoize  (cost=0.15..0.18 rows=1 width=344) (actual rows=1 loops=25)
+                          Cache Key: r.equipment_id
+                          Cache Mode: logical
+                          Hits: 22  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                          Buffers: shared hit=6
+                          ->  Index Scan using equipment_pkey on equipment e  (cost=0.14..0.17 rows=1 width=344) (actual rows=1 loops=3)
+                                Index Cond: (id = r.equipment_id)
+                                Buffers: shared hit=6
+              ->  Index Scan using sites_pkey on sites s  (cost=0.15..0.53 rows=1 width=222) (actual rows=1 loops=25)
+                    Index Cond: (id = e.site_id)
+                    Buffers: shared hit=50
+        ->  Memoize  (cost=0.15..0.18 rows=1 width=222) (actual rows=1 loops=25)
+              Cache Key: r.technician_id
+              Cache Mode: logical
+              Hits: 22  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+              Buffers: shared hit=4
+              ->  Index Scan using accounts_pkey on accounts a  (cost=0.14..0.17 rows=1 width=222) (actual rows=1 loops=3)
+                    Index Cond: (id = r.technician_id)
+                    Buffers: shared hit=4
+  ->  Memoize  (cost=0.16..0.18 rows=1 width=222) (actual rows=1 loops=25)
+        Cache Key: r.category_id
+        Cache Mode: logical
+        Hits: 23  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+        Buffers: shared hit=2
+        ->  Index Scan using categories_pkey on categories c  (cost=0.15..0.17 rows=1 width=222) (actual rows=0 loops=2)
+              Index Cond: (id = r.category_id)
+              Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6
+Planning Time: 2.065 ms
+Execution Time: 0.839 ms
+
+deep SELECT count(*) AS n FROM requests r WHERE true AND r.status=%(status)s {'status': 'working'}
+Aggregate  (cost=96.28..96.30 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=16
+  ->  Index Only Scan using requests_status_due_id on requests r  (cost=0.29..91.28 rows=2000 width=0) (actual rows=2000 loops=1)
+        Index Cond: (status = 'working'::text)
+        Heap Fetches: 0
+        Buffers: shared hit=16
+Planning Time: 0.172 ms
+Execution Time: 0.484 ms
+
+deep WITH page_ids AS MATERIALIZED (SELECT r.id FROM requests r WHERE true AND r.status=%(status)s ORDER BY r.due_at NULLS LAST,r.id DESC LIMIT %(limit)s OFFSET %(offset)s) SELECT r.id,r.version,r.author_id,r.equipment_id,r.description,r.created_at,r.status, r.technician_id,r.category_id,r.priority,r.due_at,e.name AS equipment_name,e.inventory_no, a.name AS technician,c.name AS category,s.name AS site,(r.due_at IS NOT NULL AND r.due_at<now() AND r.status NOT IN ('closed','cancelled')) AS overdue FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id JOIN page_ids p ON p.id=r.id ORDER BY r.due_at NULLS LAST,r.id DESC {'status': 'working', 'limit': 25, 'offset': 1225}
+Sort  (cost=250.68..250.74 rows=25 width=1111) (actual rows=25 loops=1)
+  Sort Key: r.due_at, r.id DESC
+  Sort Method: quicksort  Memory: 31kB
+  Buffers: shared hit=149
+  CTE page_ids
+    ->  Limit  (cost=56.02..57.16 rows=25 width=12) (actual rows=25 loops=1)
+          Buffers: shared hit=12
+          ->  Index Only Scan using requests_status_due_id on requests r_1  (cost=0.29..91.28 rows=2000 width=12) (actual rows=1250 loops=1)
+                Index Cond: (status = 'working'::text)
+                Heap Fetches: 0
+                Buffers: shared hit=12
+  ->  Nested Loop Left Join  (cost=0.90..192.94 rows=25 width=1111) (actual rows=25 loops=1)
+        Buffers: shared hit=149
+        ->  Nested Loop Left Join  (cost=0.74..191.80 rows=25 width=892) (actual rows=25 loops=1)
+              Buffers: shared hit=147
+              ->  Nested Loop  (cost=0.59..190.69 rows=25 width=674) (actual rows=25 loops=1)
+                    Buffers: shared hit=143
+                    ->  Nested Loop  (cost=0.44..177.33 rows=25 width=460) (actual rows=25 loops=1)
+                          Buffers: shared hit=93
+                          ->  Nested Loop  (cost=0.29..176.06 rows=25 width=120) (actual rows=25 loops=1)
+                                Buffers: shared hit=87
+                                ->  CTE Scan on page_ids p  (cost=0.00..0.50 rows=25 width=4) (actual rows=25 loops=1)
+                                      Buffers: shared hit=12
+                                ->  Index Scan using requests_pkey on requests r  (cost=0.29..7.02 rows=1 width=120) (actual rows=1 loops=25)
+                                      Index Cond: (id = p.id)
+                                      Buffers: shared hit=75
+                          ->  Memoize  (cost=0.15..0.18 rows=1 width=344) (actual rows=1 loops=25)
+                                Cache Key: r.equipment_id
+                                Cache Mode: logical
+                                Hits: 22  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                Buffers: shared hit=6
+                                ->  Index Scan using equipment_pkey on equipment e  (cost=0.14..0.17 rows=1 width=344) (actual rows=1 loops=3)
+                                      Index Cond: (id = r.equipment_id)
+                                      Buffers: shared hit=6
+                    ->  Index Scan using sites_pkey on sites s  (cost=0.15..0.53 rows=1 width=222) (actual rows=1 loops=25)
+                          Index Cond: (id = e.site_id)
+                          Buffers: shared hit=50
+              ->  Memoize  (cost=0.15..0.18 rows=1 width=222) (actual rows=1 loops=25)
+                    Cache Key: r.technician_id
+                    Cache Mode: logical
+                    Hits: 23  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=4
+                    ->  Index Scan using accounts_pkey on accounts a  (cost=0.14..0.17 rows=1 width=222) (actual rows=1 loops=2)
+                          Index Cond: (id = r.technician_id)
+                          Buffers: shared hit=4
+        ->  Memoize  (cost=0.16..0.18 rows=1 width=222) (actual rows=1 loops=25)
+              Cache Key: r.category_id
+              Cache Mode: logical
+              Hits: 24  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+              Buffers: shared hit=2
+              ->  Index Scan using categories_pkey on categories c  (cost=0.15..0.17 rows=1 width=222) (actual rows=1 loops=1)
+                    Index Cond: (id = r.category_id)
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=12
+Planning Time: 2.041 ms
+Execution Time: 1.810 ms

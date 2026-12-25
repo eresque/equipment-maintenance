@@ -1,0 +1,144 @@
+queue SELECT count(*) AS n FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id WHERE true {}
+Aggregate  (cost=383.11..383.12 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=33
+  ->  Hash Join  (cost=30.41..358.11 rows=10000 width=0) (actual rows=10000 loops=1)
+        Hash Cond: (e.site_id = s.id)
+        Buffers: shared hit=33
+        ->  Hash Join  (cost=13.21..314.32 rows=10000 width=4) (actual rows=10000 loops=1)
+              Hash Cond: (r.equipment_id = e.id)
+              Buffers: shared hit=32
+              ->  Index Only Scan using requests_equipment on requests r  (cost=0.29..274.29 rows=10000 width=4) (actual rows=10000 loops=1)
+                    Heap Fetches: 0
+                    Buffers: shared hit=31
+              ->  Hash  (cost=11.30..11.30 rows=130 width=8) (actual rows=3 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on equipment e  (cost=0.00..11.30 rows=130 width=8) (actual rows=3 loops=1)
+                          Buffers: shared hit=1
+        ->  Hash  (cost=13.20..13.20 rows=320 width=4) (actual rows=2 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1
+              ->  Seq Scan on sites s  (cost=0.00..13.20 rows=320 width=4) (actual rows=2 loops=1)
+                    Buffers: shared hit=1
+Planning Time: 0.507 ms
+Execution Time: 7.256 ms
+
+queue SELECT r.id,r.version,r.author_id,r.equipment_id,r.description,r.created_at,r.status, r.technician_id,r.category_id,r.priority,r.due_at,e.name AS equipment_name,e.inventory_no, a.name AS technician,c.name AS category,s.name AS site,(r.due_at IS NOT NULL AND r.due_at<now() AND r.status NOT IN ('closed','cancelled')) AS overdue FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id WHERE true ORDER BY r.id DESC LIMIT %(limit)s OFFSET %(offset)s {'limit': 25, 'offset': 0}
+Limit  (cost=0.91..4.94 rows=25 width=1111) (actual rows=25 loops=1)
+  Buffers: shared hit=20
+  ->  Nested Loop Left Join  (cost=0.91..1613.97 rows=10000 width=1111) (actual rows=25 loops=1)
+        Buffers: shared hit=20
+        ->  Nested Loop Left Join  (cost=0.75..1289.01 rows=10000 width=892) (actual rows=25 loops=1)
+              Buffers: shared hit=18
+              ->  Nested Loop  (cost=0.60..1039.17 rows=10000 width=674) (actual rows=25 loops=1)
+                    Buffers: shared hit=14
+                    ->  Nested Loop  (cost=0.44..719.81 rows=10000 width=460) (actual rows=25 loops=1)
+                          Buffers: shared hit=10
+                          ->  Index Scan Backward using requests_pkey on requests r  (cost=0.29..470.29 rows=10000 width=120) (actual rows=25 loops=1)
+                                Buffers: shared hit=4
+                          ->  Memoize  (cost=0.15..0.18 rows=1 width=344) (actual rows=1 loops=25)
+                                Cache Key: r.equipment_id
+                                Cache Mode: logical
+                                Hits: 22  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                Buffers: shared hit=6
+                                ->  Index Scan using equipment_pkey on equipment e  (cost=0.14..0.17 rows=1 width=344) (actual rows=1 loops=3)
+                                      Index Cond: (id = r.equipment_id)
+                                      Buffers: shared hit=6
+                    ->  Memoize  (cost=0.16..0.54 rows=1 width=222) (actual rows=1 loops=25)
+                          Cache Key: e.site_id
+                          Cache Mode: logical
+                          Hits: 23  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                          Buffers: shared hit=4
+                          ->  Index Scan using sites_pkey on sites s  (cost=0.15..0.53 rows=1 width=222) (actual rows=1 loops=2)
+                                Index Cond: (id = e.site_id)
+                                Buffers: shared hit=4
+              ->  Memoize  (cost=0.15..0.18 rows=1 width=222) (actual rows=1 loops=25)
+                    Cache Key: r.technician_id
+                    Cache Mode: logical
+                    Hits: 22  Misses: 3  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=4
+                    ->  Index Scan using accounts_pkey on accounts a  (cost=0.14..0.17 rows=1 width=222) (actual rows=1 loops=3)
+                          Index Cond: (id = r.technician_id)
+                          Buffers: shared hit=4
+        ->  Memoize  (cost=0.16..0.18 rows=1 width=222) (actual rows=1 loops=25)
+              Cache Key: r.category_id
+              Cache Mode: logical
+              Hits: 23  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+              Buffers: shared hit=2
+              ->  Index Scan using categories_pkey on categories c  (cost=0.15..0.17 rows=1 width=222) (actual rows=0 loops=2)
+                    Index Cond: (id = r.category_id)
+                    Buffers: shared hit=2
+Planning Time: 28.813 ms
+Execution Time: 0.838 ms
+
+deep SELECT count(*) AS n FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id WHERE true AND r.status=%(status)s {'status': 'working'}
+Aggregate  (cost=367.86..367.87 rows=1 width=8) (actual rows=1 loops=1)
+  Buffers: shared hit=199
+  ->  Hash Join  (cost=30.12..362.86 rows=2000 width=0) (actual rows=2000 loops=1)
+        Hash Cond: (e.site_id = s.id)
+        Buffers: shared hit=199
+        ->  Hash Join  (cost=12.93..340.34 rows=2000 width=4) (actual rows=2000 loops=1)
+              Hash Cond: (r.equipment_id = e.id)
+              Buffers: shared hit=198
+              ->  Seq Scan on requests r  (cost=0.00..322.00 rows=2000 width=4) (actual rows=2000 loops=1)
+                    Filter: (status = 'working'::text)
+                    Rows Removed by Filter: 8000
+                    Buffers: shared hit=197
+              ->  Hash  (cost=11.30..11.30 rows=130 width=8) (actual rows=3 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on equipment e  (cost=0.00..11.30 rows=130 width=8) (actual rows=3 loops=1)
+                          Buffers: shared hit=1
+        ->  Hash  (cost=13.20..13.20 rows=320 width=4) (actual rows=2 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1
+              ->  Seq Scan on sites s  (cost=0.00..13.20 rows=320 width=4) (actual rows=2 loops=1)
+                    Buffers: shared hit=1
+Planning Time: 0.472 ms
+Execution Time: 2.569 ms
+
+deep SELECT r.id,r.version,r.author_id,r.equipment_id,r.description,r.created_at,r.status, r.technician_id,r.category_id,r.priority,r.due_at,e.name AS equipment_name,e.inventory_no, a.name AS technician,c.name AS category,s.name AS site,(r.due_at IS NOT NULL AND r.due_at<now() AND r.status NOT IN ('closed','cancelled')) AS overdue FROM requests r JOIN equipment e ON e.id=r.equipment_id JOIN sites s ON s.id=e.site_id LEFT JOIN accounts a ON a.id=r.technician_id LEFT JOIN categories c ON c.id=r.category_id WHERE true AND r.status=%(status)s ORDER BY r.due_at NULLS LAST,r.id DESC LIMIT %(limit)s OFFSET %(offset)s {'status': 'working', 'limit': 25, 'offset': 1225}
+Limit  (cost=532.48..532.55 rows=25 width=1111) (actual rows=25 loops=1)
+  Buffers: shared hit=201
+  ->  Sort  (cost=529.42..534.42 rows=2000 width=1111) (actual rows=1250 loops=1)
+        Sort Key: r.due_at, r.id DESC
+        Sort Method: quicksort  Memory: 564kB
+        Buffers: shared hit=201
+        ->  Hash Left Join  (cost=61.38..419.76 rows=2000 width=1111) (actual rows=2000 loops=1)
+              Hash Cond: (r.category_id = c.id)
+              Buffers: shared hit=201
+              ->  Hash Left Join  (cost=44.17..382.26 rows=2000 width=892) (actual rows=2000 loops=1)
+                    Hash Cond: (r.technician_id = a.id)
+                    Buffers: shared hit=200
+                    ->  Hash Join  (cost=30.12..362.86 rows=2000 width=674) (actual rows=2000 loops=1)
+                          Hash Cond: (e.site_id = s.id)
+                          Buffers: shared hit=199
+                          ->  Hash Join  (cost=12.93..340.34 rows=2000 width=460) (actual rows=2000 loops=1)
+                                Hash Cond: (r.equipment_id = e.id)
+                                Buffers: shared hit=198
+                                ->  Seq Scan on requests r  (cost=0.00..322.00 rows=2000 width=120) (actual rows=2000 loops=1)
+                                      Filter: (status = 'working'::text)
+                                      Rows Removed by Filter: 8000
+                                      Buffers: shared hit=197
+                                ->  Hash  (cost=11.30..11.30 rows=130 width=344) (actual rows=3 loops=1)
+                                      Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                      Buffers: shared hit=1
+                                      ->  Seq Scan on equipment e  (cost=0.00..11.30 rows=130 width=344) (actual rows=3 loops=1)
+                                            Buffers: shared hit=1
+                          ->  Hash  (cost=13.20..13.20 rows=320 width=222) (actual rows=2 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                Buffers: shared hit=1
+                                ->  Seq Scan on sites s  (cost=0.00..13.20 rows=320 width=222) (actual rows=2 loops=1)
+                                      Buffers: shared hit=1
+                    ->  Hash  (cost=11.80..11.80 rows=180 width=222) (actual rows=28 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on accounts a  (cost=0.00..11.80 rows=180 width=222) (actual rows=28 loops=1)
+                                Buffers: shared hit=1
+              ->  Hash  (cost=13.20..13.20 rows=320 width=222) (actual rows=2 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on categories c  (cost=0.00..13.20 rows=320 width=222) (actual rows=2 loops=1)
+                          Buffers: shared hit=1
+Planning Time: 1.239 ms
+Execution Time: 7.946 ms
