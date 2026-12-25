@@ -1,140 +1,209 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
-let browser, base
-const server = createServer(async (req, res) => {
-  const path = req.url === '/' ? 'index.html' : req.url.slice(1)
-  const mime = { js: 'text/javascript', html: 'text/html', css: 'text/css', woff2: 'font/woff2' }
-  if (!/^[\w.-]+$/.test(path) || !mime[path.split('.').pop()]) {
-    res.writeHead(404).end()
-    return
-  }
-  try {
-    const data = await readFile('dist/' + path)
-    res.writeHead(200, { 'Content-Type': mime[path.split('.').pop()] }).end(data)
-  } catch {
-    res.writeHead(404).end()
-  }
-})
+let browser
+const base = process.env.APP_URL
+const password = process.env.DEMO_PASSWORD
+if (base !== 'http://web' || !password) throw Error('Use a dedicated compose.test.yaml project')
 before(async () => {
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  base = 'http://127.0.0.1:' + server.address().port
   browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true })
+  console.log('Chromium', browser.version())
 })
 after(async () => {
   await browser?.close()
-  server.close()
 })
 
-async function demo(t, width = 1366) {
-  const page = await browser.newPage({ viewport: { width, height: 900 }, locale: 'ru-RU' })
+async function login(t, user, width = 1366) {
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    locale: 'ru-RU',
+    timezoneId: 'Europe/Moscow',
+  })
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (err) => errors.push(err.message))
   t.after(async () => {
     await page.close()
     assert.deepEqual(errors, [])
   })
-  page.setDefaultTimeout(4500)
-  await page.goto(base)
-  await page.getByText('Очередь заявок').waitFor()
-  await page.evaluate(() => document.fonts.ready)
-  const click = (name) => page.getByRole('button', { name, exact: true }).click()
-  const change = (value) => page.getByLabel('Демо-роль').selectOption(value)
-  const row = (number) => page.getByRole('button', { name: new RegExp('№' + number + '\\b') })
-  const open = async (number) => {
-    await row(number).click()
-    await page.getByRole('dialog').waitFor()
-  }
+  page.setDefaultTimeout(7500)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const row = (id) => page.getByRole('button', { name: new RegExp('№' + id + '\\b') })
   const dialog = page.getByRole('dialog')
-  if (process.env.CAPTURE) await page.screenshot({ path: '/out/queue-' + width + '.png' })
-  return { page, click, change, row, open, dialog }
+  const open = async (id) => {
+    await row(id).click()
+    await dialog.getByText('История заявки').waitFor()
+  }
+  const save = async (name) => {
+    await click(name)
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByText(/^Найдено /).waitFor()
+  }
+  await page.goto(base)
+  if (process.env.CAPTURE && user === 'dispatcher31' && width === 1366) {
+    await page.getByLabel('Логин').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: '/out/login.png' })
+  }
+  await page.getByLabel('Логин').fill(user)
+  await page.getByLabel('Пароль').fill(password)
+  await page.getByLabel('Пароль').press('Enter')
+  await button('Выйти').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  if (!user.startsWith('admin')) await page.getByText(/^Найдено /).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  if (process.env.CAPTURE) await page.screenshot({ path: '/out/' + user + '-' + width + '.png' })
+  return { page, button, click, row, dialog, open, save }
+}
+const prepare = async (dialog, id = '21') => {
+  await dialog.getByLabel('Категория').selectOption('3')
+  await dialog.getByLabel('Приоритет').selectOption('high')
+  await dialog.getByLabel('Исполнитель').selectOption(id)
+  await dialog.getByLabel('Срок завершения').fill('2037-11-02T10:00')
 }
 
-test('Диспетчер назначает Н-07, техник сдаёт, диспетчер возвращает и принимает', async (t) => {
-  const { page, click, change, row, open, dialog } = await demo(t)
-  await open(107)
-  await dialog.getByLabel('Категория').selectOption('Механика')
-  await dialog.getByLabel('Приоритет').selectOption('Высокий')
-  await dialog.getByLabel('Исполнитель').selectOption('Илья Соколов')
-  if (process.env.CAPTURE) await page.screenshot({ path: '/out/assign.png' })
-  await click('Назначить')
-  assert.match(await row(107).innerText(), /Назначена/)
-  await change('Анна Орлова')
-  assert.equal(await row(107).count(), 0)
-  await change('Илья Соколов')
-  await open(107)
-  await click('Начать работу')
-  await open(107)
-  await dialog.getByLabel('Результат работы').fill('   ')
-  await click('Передать на проверку')
-  await dialog.getByRole('alert').waitFor()
-  await dialog.getByLabel('Результат работы').fill('Проверено крепление')
-  await click('Передать на проверку')
-  await change('dispatcher')
-  await open(107)
-  await click('Вернуть в работу')
-  await dialog.getByRole('alert').waitFor()
-  await dialog.getByLabel(/Причина возврата/).fill('Добавьте измерение')
-  await click('Вернуть в работу')
-  await change('Илья Соколов')
-  await open(107)
-  await dialog.getByLabel('Результат работы').fill('Вибрация измерена')
-  await click('Передать на проверку')
-  await change('dispatcher')
-  await open(107)
-  await click('Принять работу')
-  await open(107)
-  for (const s of ['Закрыта', 'Проверено крепление', 'Добавьте измерение', 'Вибрация измерена']) {
-    assert.ok((await dialog.innerText()).includes(s))
-  }
-})
+if (process.env.AFTER_RESTART) {
+  test('После перезапуска БД и API сохранены приёмка и оба результата', async (t) => {
+    const d = await login(t, 'dispatcher31')
+    await d.open(107)
+    const text = await d.dialog.innerText()
+    for (const s of ['Закрыта', 'Первый результат', 'Повторный замер', 'Второй результат', 'Приёмка'])
+      assert.ok(text.includes(s))
+  })
+} else {
+  test('Н-07 · два диспетчера, контроль прав, возврат, повторная сдача и приёмка', async (t) => {
+    const d = await login(t, 'dispatcher31')
+    const other = await login(t, 'dispatcher32', 768)
+    await d.open(107)
+    await other.open(107)
+    await prepare(d.dialog)
+    if (process.env.CAPTURE) await d.page.screenshot({ path: '/out/assign.png' })
+    await prepare(other.dialog, '22')
+    await d.save('Назначить')
+    assert.match(await d.row(107).innerText(), /02\.11\.2037, 10:00/)
+    await other.click('Назначить')
+    await other.click('Обновить карточку')
+    await other.dialog.getByText('Илья Соколов', { exact: true }).waitFor()
+    const hidden = await login(t, 'technician22', 390)
+    assert.equal(await hidden.row(107).count(), 0)
+    await hidden.page.goto(base + '/#107')
+    await hidden.page.reload()
+    await hidden.dialog.getByText('Заявка не найдена').waitFor()
+    const tech = await login(t, 'technician21', 390)
+    await tech.open(107)
+    await tech.save('Начать работу')
+    await tech.open(107)
+    const note = tech.dialog.getByLabel('Результат работы или комментарий')
+    await note.fill('Осмотр насоса')
+    await tech.save('Добавить комментарий')
+    await tech.open(107)
+    await note.fill('  ')
+    await tech.click('Передать на проверку')
+    await tech.dialog.getByText('Опишите выполненную работу').waitFor()
+    await note.fill('Первый результат')
+    await tech.save('Передать на проверку')
+    await d.open(107)
+    await d.dialog.getByLabel(/Причина возврата/).fill('Повторный замер')
+    await d.save('Вернуть в работу')
+    await tech.open(107)
+    await note.fill('Второй результат')
+    await tech.save('Передать на проверку')
+    await d.open(107)
+    await d.save('Принять работу')
+    assert.match(await d.row(107).innerText(), /Закрыта/)
+    await d.click('Выйти')
+    await d.button('Войти').waitFor()
+    await d.page.reload()
+    await d.button('Войти').waitFor()
+  })
 
-test('Оператор создаёт и отменяет собственную заявку с мобильного экрана', async (t) => {
-  const { page, click, change, open, dialog, row } = await demo(t, 390)
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-  assert.ok(await fits())
-  await change('operator')
-  assert.equal(await row(107).count(), 1)
-  assert.equal(await row(105).count(), 0)
-  await click('Новая заявка')
-  await dialog.getByLabel('Оборудование').selectOption('Н-08')
-  await dialog.getByLabel('Описание неисправности').fill('Стук в корпусе')
-  await click('Создать заявку')
-  assert.match(await row(108).innerText(), /Стук в корпусе/)
-  await open(108)
-  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
-  await dialog.getByLabel('Причина отмены').fill('Повторное обращение')
-  await click('Отменить заявку')
-  assert.match(await row(108).innerText(), /Отменена/)
-  assert.ok(await fits())
-})
+  test('Оператор · потеря ответа после фиксации, повтор, правка и отмена с телефона', async (t) => {
+    const o = await login(t, 'operator11', 390)
+    await o.button('Новая заявка').focus()
+    await o.page.keyboard.press('Enter')
+    await o.dialog.getByLabel('Оборудование').selectOption('8')
+    const input = o.dialog.getByLabel('Описание неисправности')
+    await input.fill('Шум подшипника')
+    let stored
+    await o.page.route(
+      '**/api/v1/requests',
+      async (route) => {
+        const recorded = await route.fetch()
+        stored = (await recorded.json()).id
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    await o.click('Создать заявку')
+    await o.dialog.getByText(/Нет связи/).waitFor()
+    assert.equal(await input.inputValue(), 'Шум подшипника')
+    assert.ok(stored > 107)
+    await o.save('Создать заявку')
+    assert.equal(await o.row(stored).count(), 1)
+    assert.equal(await o.page.locator('.grid.item').count(), 2)
+    await o.open(stored)
+    await input.fill('Уточнение по насосу')
+    await o.save('Сохранить описание')
+    await o.open(stored)
+    await o.dialog.getByLabel('Причина отмены').fill('Повтор')
+    await o.save('Отменить заявку')
+    assert.match(await o.row(stored).innerText(), /Отменена/)
+  })
 
-test('Назначение на ноябрь сохраняет месяц и год, сброс возвращает исходное состояние', async (t) => {
-  const { click, open, dialog, row } = await demo(t)
-  await open(107)
-  await dialog.getByLabel('Категория').selectOption('Механика')
-  await dialog.getByLabel('Приоритет').selectOption('Средний')
-  await dialog.getByLabel('Исполнитель').selectOption('Анна Орлова')
-  await dialog.getByLabel('Срок завершения').fill('2026-11-02T10:00')
-  await click('Назначить')
-  assert.match(await row(107).innerText(), /02\.11\.2026, 10:00/)
-  await click('Сбросить демо')
-  await click('Сбросить')
-  assert.match(await row(107).innerText(), /Новая/)
-})
+  test('Планшет · поиск, пустой результат и фильтры', async (t) => {
+    const d = await login(t, 'dispatcher31', 768)
+    const search = d.page.getByLabel('Поиск заявок')
+    await search.fill('Н-07')
+    await d.page.getByText('Найдено 1').waitFor()
+    assert.equal(await d.row(107).count(), 1)
+    await d.page.getByLabel('Статус').selectOption('late')
+    await d.page.getByText('Заявки не найдены').waitFor()
+    await d.click('Сбросить фильтры')
+    await d.page.getByLabel('Исполнитель').selectOption('21')
+    await d.row(107).waitFor()
+  })
 
-test('Поиск, просроченные заявки, пустой результат и сброс фильтров', async (t) => {
-  const { page, click, row } = await demo(t, 768)
-  await page.getByLabel('Статус').selectOption('late')
-  assert.equal(await row(106).count(), 1)
-  assert.equal(await row(101).count(), 0)
-  await page.getByLabel('Поиск заявок').fill('Н-08')
-  await click('Сбросить фильтры')
-  assert.equal(await row(107).count(), 1)
-  await click('Оборудование')
-  await page.getByRole('button', { name: /Резервный насос/ }).click()
-  await page.getByText('Заявки не найдены').waitFor()
-})
+  test('Реестр · архивирование сохраняет историю, оборудование исчезает у оператора', async (t) => {
+    const d = await login(t, 'dispatcher31')
+    await d.click('Оборудование')
+    const pump = d.page.locator('.entry').filter({ hasText: 'Н-07' })
+    await pump.getByText('Изменить').click()
+    await d.dialog.getByRole('checkbox').uncheck()
+    await d.click('Сохранить')
+    await pump.getByText('Архив').waitFor()
+    await pump.getByText('Заявки').click()
+    await d.open(107)
+    assert.match(await d.dialog.innerText(), /Приёмка/)
+    const o = await login(t, 'operator11', 390)
+    await o.click('Оборудование')
+    await o.page.getByText(/Н-08/).waitFor()
+    assert.equal(await o.page.getByText(/Н-07/).count(), 0)
+  })
+
+  test('Администратор · добавление, правка и подтверждение удаления категории', async (t) => {
+    const a = await login(t, 'admin41')
+    await a.click('Категории')
+    await a.click('Добавить')
+    await a.dialog.getByLabel('Название').fill('Проверки')
+    await a.click('Сохранить')
+    const card = (name) => a.page.locator('.entry').filter({ hasText: name }).getByRole('button')
+    await card('Проверки').click()
+    await a.dialog.getByLabel('Название').fill('Проверки ТО')
+    await a.click('Сохранить')
+    await card('Проверки ТО').click()
+    await a.click('Удалить')
+    await a.click('Подтвердить удаление')
+    await a.dialog.waitFor({ state: 'hidden' })
+    await card('Механика').click()
+    await a.click('Удалить')
+    await a.click('Подтвердить удаление')
+    await a.dialog.getByRole('alert').waitFor()
+    await a.click('Закрыть')
+    await a.click('Аудит')
+    await a.page
+      .getByText(/Категория №.*Удаление/)
+      .first()
+      .waitFor()
+  })
+}

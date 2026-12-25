@@ -1,0 +1,11 @@
+# Use a dedicated test project. The browser never connects to the operator's instance.
+services:
+  web:
+    ports: !reset []
+  checks:
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      APP_URL: http://web
+    depends_on:
+      web: {condition: service_started}
+    command: ["node", "--test", "tests/checks.mjs", "tests/model.mjs", "tests/browser.mjs"]

@@ -13,6 +13,9 @@ jobs:
     name: Docker · PostgreSQL, API и Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    env:
+      COMPOSE_FILE: "compose.yaml:compose.test.yaml"
+      COMPOSE_PROJECT_NAME: techpost-ci
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,3 +25,8 @@ jobs:
       - run: docker compose run --rm api-tests
       - run: docker compose up -d --wait web
       - run: docker compose run --rm checks
+      - name: Перезапустить БД и убедиться в сохранности истории
+        run: |
+          docker compose stop web api db
+          docker compose up -d --wait web
+          docker compose run --rm --no-deps -e AFTER_RESTART=1 checks node --test tests/browser.mjs
