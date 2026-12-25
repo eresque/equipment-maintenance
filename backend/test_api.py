@@ -339,14 +339,17 @@ def test_page_boundaries_and_visibility():
     assert other.get(R + "/events").status_code == 404
 
 
-
 def test_sort_across_pages_with_ties():
     op = client("operator11")
     dispatcher = client("dispatcher31")
     ids = [create(op, key=str(i)).json()["id"] for i in range(3)]
     early = datetime.now(UTC) + timedelta(days=1)
     for id, priority, days in zip(ids, ["high", "low", "low"], [1, 0, 0]):
-        fields = dict(assign(), priority=priority, due_at=(early + timedelta(days=days)).isoformat())
+        fields = dict(
+            assign(),
+            priority=priority,
+            due_at=(early + timedelta(days=days)).isoformat(),
+        )
         assert dispatcher.post(f"/requests/{id}/assign", json=fields).status_code == 200
 
     for sort, expected in [
@@ -366,7 +369,13 @@ def test_rejected_transition_preserves_version_and_history():
     op = client("operator11")
     assert dispatcher.post(R + "/accept", json={"version": 1}).status_code == 409
     assert op.patch(R, json={"version": 1, "description": "   "}).status_code == 422
-    assert op.post(R + "/cancel", json={"version": 1, "reason": "Ошибка"}).status_code == 200
+    assert (
+        op.post(R + "/cancel", json={"version": 1, "reason": "Ошибка"}).status_code
+        == 200
+    )
     assert op.patch(R, json={"version": 2, "description": "Правка"}).status_code == 409
     assert op.get(R).json()["version"] == 2
-    assert [row["action"] for row in op.get(R + "/events").json()] == ["create", "cancel"]
+    assert [row["action"] for row in op.get(R + "/events").json()] == [
+        "create",
+        "cancel",
+    ]
