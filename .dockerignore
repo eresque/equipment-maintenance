@@ -17,3 +17,10 @@
 **/private/
 **/*.key
 **/*.pem
+
+!backend/
+!backend/**
+!nginx.conf
+**/.env*
+**/__pycache__/
+**/.pytest_cache/
