@@ -10,11 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    name: Docker · данные и документация
+    name: Docker · сборка, данные и Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: docker run --rm -v "$PWD:/app:ro" -w /app node:22-alpine node --test tests/checks.mjs
+      - run: docker compose build web checks
+      - run: docker compose run --rm checks

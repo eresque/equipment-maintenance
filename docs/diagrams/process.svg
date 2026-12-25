@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="454" viewBox="0 0 1200 454" role="img">
+<title>BPMN. Назначение, сдача и приёмка работы</title>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0L6 3L0 6Z" fill="#334766"/></marker></defs>
+<style>text{font:16px Arial,sans-serif;fill:#162c4b;text-anchor:middle}.bold{font-weight:bold}.line{stroke:#334766;stroke-width:2;fill:none;marker-end:url(#arrow)}.task{fill:#eff5ff;stroke:#2854a2;stroke-width:2}.edge{fill:none;stroke:#334766;stroke-width:1.6}</style>
+<rect width="100%" height="100%" fill="white"/>
+<path class="edge" d="M2 2H1198V452H2Z M2 142H1198 M2 310H1198 M120 2V452"/>
+<text class="bold" x="61" y="77">Оператор</text><text class="bold" x="61" y="232">Диспетчер</text><text class="bold" x="61" y="385">Техник</text>
+<circle class="edge" cx="167" cy="72" r="17"/>
+<path class="line" d="M184 72H214"/>
+<rect class="task" x="214" y="39" width="154" height="66" rx="10"/>
+<text x="291" y="67">Зарегистрировать</text><text x="291" y="87">заявку</text>
+<path class="line" d="M291 105V192"/>
+<rect class="task" x="214" y="192" width="154" height="66" rx="10"/>
+<text x="291" y="220">Назначить</text><text x="291" y="240">техника и срок</text>
+<path class="line" d="M368 225H409V381H470"/>
+<rect class="task" x="470" y="348" width="153" height="66" rx="10"/>
+<text x="546" y="376">Выполнить</text><text x="546" y="396">работу</text>
+<path class="line" d="M623 381H663"/>
+<rect class="task" x="663" y="348" width="146" height="66" rx="10"/>
+<text x="736" y="376">Передать</text><text x="736" y="396">результат</text>
+<path class="line" d="M736 348V258"/>
+<rect class="task" x="663" y="192" width="146" height="66" rx="10"/>
+<text x="736" y="220">Проверить</text><text x="736" y="240">результат</text>
+<path class="line" d="M809 225H854"/>
+<path class="task" d="M854 225l27 -27 27 27 -27 27Z"/>
+<path class="edge" d="M872 216l18 18m0 -18l-18 18"/>
+<text x="881" y="180">Принять?</text>
+<path class="line" d="M908 225H967"/><text x="937" y="213">Да</text>
+<rect class="task" x="967" y="192" width="135" height="66" rx="10"/>
+<text x="1034" y="220">Закрыть</text><text x="1034" y="240">заявку</text>
+<path class="line" d="M1102 225H1135"/><circle cx="1152" cy="225" r="17" stroke-width="4" stroke="#334766" fill="white"/>
+<path class="line" d="M881 252V285H546V253"/><text x="853" y="277">Нет</text>
+<rect class="task" x="470" y="187" width="152" height="66" rx="10"/>
+<text x="546" y="215">Указать причину</text><text x="546" y="235">возврата</text>
+<path class="line" d="M470 220H447V329H546V348"/>
+</svg>
