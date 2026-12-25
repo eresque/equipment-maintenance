@@ -45,45 +45,49 @@ flowchart TD
 ```mermaid
 classDiagram
   class RequestService {
-    +assign(id, version, actor)
-    +queue(actor, sort)
+    +create(data, key)
+    +apply(id, action, data)
   }
   class Ticket {
     +int id
     +int version
-    +apply(command)
+    +str status
   }
   class State {
-    <<interface>>
-    +apply(command)
+    +apply(action)
   }
-  class QueueOrder {
-    <<interface>>
-    +order(query)
+  class PostgresRepository {
+    +get_visible(id, lock)
+    +page(order, filters)
+    +save_with_event(current, action, after, data, fields)
+    +events(id)
   }
-  class RequestRepository {
-    <<interface>>
-    +getVisible(id, actor)
-    +saveWithEvent(ticket, version)
+  class Routes {
+    +listing()
+    +create()
+    +command()
   }
-  RequestService --> RequestRepository
-  RequestService --> QueueOrder
-  RequestService --> Ticket
-  Ticket --> State
-  State <|.. NewState
-  State <|.. AssignedState
-  State <|.. WorkingState
-  State <|.. ReviewState
-  State <|.. TerminalState
-  QueueOrder <|.. ByPriority
-  QueueOrder <|.. ByDeadline
-  RequestRepository <|.. PostgresRepository
+  Routes --> RequestService
+  Routes --> PostgresRepository
+  Routes ..> Ticket : ответ
+  RequestService --> PostgresRepository
+  RequestService --> State
+  State <|-- NewState
+  State <|-- AssignedState
+  State <|-- WorkingState
+  State <|-- ReviewState
+  State <|-- TerminalState
+  PostgresRepository ..> ByNumber
+  PostgresRepository ..> ByDeadline
+  PostgresRepository ..> ByPriority
 ```
+
+Routes обозначает функции HTTP-модуля `backend/tickets.py`. Ticket — схема ответа. Сервис из `backend/request_service.py` проверяет роль, версию и состояние под блокировкой строки. Хранилище из `backend/request_repository.py` использует общую транзакцию зависимости connection. Обработчик списка выбирает одну из трёх стратегий по серверному словарю ORDERS.
 
 | Паттерн | Применение | Проверка реализации |
 |---|---|---|
 | State | NewState принимает назначение. ReviewState разрешает приёмку и возврат. TerminalState запрещает изменения | Попытка назначить отменённую заявку отклоняется, TC-03 |
-| Strategy | Сервис выбирает ByPriority или ByDeadline и применяет порядок до разбиения на страницы | Сопоставить результаты для пары заявок с разными сроками и приоритетами, повторить при равенстве значений |
+| Strategy | ByNumber, ByPriority и ByDeadline задают порядок при отборе номеров и при загрузке страницы | test_sort_across_pages_with_ties проверяет разные и равные сроки, приоритеты и пустые значения |
 | Repository | PostgresRepository ограничивает чтение правами и сохраняет изменение с событием в транзакции | Проверить чужую карточку, конкуренцию и откат, TC-06, TC-07, TC-13 |
 
 ## Последовательность двух назначений
@@ -99,8 +103,8 @@ sequenceDiagram
     S->>D: Обновить 107 при версии 1 и записать событие
     D-->>S: Подтверждено, версия 2
     S-->>A: 200, исполнитель 21
-    S->>D: Повторить обновление при версии 1
-    D-->>S: Нет подходящей строки
+    S->>D: Заблокировать и прочитать 107 для второго запроса
+    D-->>S: Текущая версия 2 вместо ожидаемой 1
     S-->>B: 409, обновить карточку
 ```
 
