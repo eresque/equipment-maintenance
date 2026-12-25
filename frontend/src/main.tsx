@@ -165,13 +165,9 @@ function Workspace({
     setLoading(true)
     setError('')
     const timer = setTimeout(() => {
-      Promise.all([
-        api<{ items: Ticket[]; total: number }>('/requests?' + params),
-        api<Record<string, number>>('/summary'),
-      ])
-        .then(([res, summary]) => {
+      api<{ items: Ticket[]; total: number }>('/requests?' + params)
+        .then((res) => {
           if (active) {
-            setCounts(summary)
             setResults(res.items)
             setTotal(res.total)
           }
@@ -191,8 +187,26 @@ function Workspace({
       clearTimeout(timer)
     }
   }, [params, revision, view, admin])
+  // Counters describe the entire visible queue, independent of filters or page.
   useEffect(() => {
-    if (!registry) return
+    if (admin || view !== 'queue') return
+    let active = true
+    api<Record<string, number>>('/summary')
+      .then((summary) => {
+        if (active) setCounts(summary)
+      })
+      .catch((err) => {
+        if (active) {
+          setCounts({})
+          setError(err.message)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [revision, view, admin])
+  useEffect(() => {
+    if (!registry || view !== 'queue') return
     let active = true
     Promise.all([api<Equipment[]>('/equipment'), role === 'dispatcher' ? api<Named[]>('/technicians') : []])
       .then(([e, t]) => {

@@ -72,6 +72,41 @@ if (process.env.AFTER_RESTART) {
       assert.ok(text.includes(s))
   })
 } else {
+  test('Статика версионируется и повторно используется, профиль не кэшируется', async (t) => {
+    const page = await browser.newPage()
+    t.after(() => page.close())
+    const first = await page.goto(base)
+    assert.equal(first.headers()['cache-control'], 'no-cache')
+    await page.getByLabel('Логин').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const assets = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((e) => e.name)
+        .filter((url) => url.includes('/assets/')),
+    )
+    for (const ext of ['.js', '.css', '.woff2']) {
+      const file = assets.find((url) => url.endsWith(ext))
+      assert.match(file, /\/assets\/.+-[A-Z0-9]{8}\./)
+      const response = await page.request.get(file)
+      assert.equal(response.status(), 200)
+      assert.match(response.headers()['cache-control'], /public, max-age=31536000, immutable/)
+    }
+    const session = await page.request.get(base + '/api/v1/session')
+    assert.equal(session.status(), 401)
+    assert.equal(session.headers()['cache-control'], 'no-store')
+    assert.equal((await page.request.get(base + '/assets/absent.js')).status(), 404)
+    await page.goto(base + '/?second')
+    await page.getByLabel('Логин').waitFor()
+    const transfers = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter((e) => e.name.includes('/assets/') && /\.(js|css)$/.test(e.name))
+        .map((e) => e.transferSize),
+    )
+    assert.deepEqual(transfers, [0, 0])
+  })
+
   test('Н-07 · два диспетчера, контроль прав, возврат, повторная сдача и приёмка', async (t) => {
     const d = await login(t, 'dispatcher31')
     const other = await login(t, 'dispatcher32', 768)
