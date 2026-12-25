@@ -19,6 +19,8 @@ COPY tests/ tests/
 COPY docs/ docs/
 COPY README.md CONTRIBUTING.md compose.bench.yaml ./
 COPY bench/ bench/
+COPY compose.ops.yaml ./
+COPY ops/ ops/
 
 FROM nginx:alpine AS web
 COPY --from=build /app/dist/ /usr/share/nginx/html/

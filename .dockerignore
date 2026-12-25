@@ -35,3 +35,12 @@
 !bench/results/*.json
 !compose.bench.yaml
 bench/runs/
+
+
+!compose.ops.yaml
+!ops/
+!ops/*.yaml
+!ops/*.ps1
+!ops/*.py
+!ops/*.sh
+!ops/*.conf
