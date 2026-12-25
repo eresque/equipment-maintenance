@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    name: Docker · PostgreSQL, API и Chromium
+    name: Docker · PostgreSQL, Redis, API и Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -30,3 +30,9 @@ jobs:
           docker compose stop web api db
           docker compose up -d --wait web
           docker compose run --rm --no-deps -e AFTER_RESTART=1 checks node --test tests/browser.mjs
+      - name: Проверить отключение и повторный запуск Redis
+        run: |
+          docker compose stop redis
+          docker compose run --rm --no-deps checks node tests/redis-outage.mjs down
+          docker compose up -d --wait redis
+          docker compose run --rm --no-deps checks node tests/redis-outage.mjs up
