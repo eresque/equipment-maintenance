@@ -1,0 +1,46 @@
+# Локальные настройки, ключи и секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Приватные материалы курсовой и выгрузки
+private/
+course-materials/
+signed/
+exports/
+backups/
+*.dump
+*.backup
+*.sqlite*
+*.log
+*.zip
+*.7z
+~$*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Веб-клиент, тесты и локальные тома
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+pgdata/
+redis-data/
