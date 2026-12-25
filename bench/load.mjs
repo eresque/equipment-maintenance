@@ -4,7 +4,8 @@ import { writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const label = process.argv[2]
-if (!['before', 'after', 'smoke'].includes(label)) throw Error('Use before, after or smoke')
+const control = /^control-(before|after)-[12]$/.test(label)
+if (!control && !['before', 'after', 'smoke'].includes(label)) throw Error('Unknown benchmark run')
 const smoke = label === 'smoke'
 const agents = Array.from({length:20}, () => new Agent({keepAlive:true,maxSockets:1}))
 const users = []
@@ -84,7 +85,9 @@ for(const [i] of agents.entries()){
 }
 const result={}
 const output='/results/'+label+'.json'
-for(const [name,seconds] of [['cold',0],['warm',0],['preheat',smoke?2:60],['run1',smoke?3:300],['run2',300],['run3',300]]){
+const phases = control ? [['preheat',10],['run1',30]] :
+  [['cold',0],['warm',0],['preheat',smoke?2:60],['run1',smoke?3:300],['run2',300],['run3',300]]
+for(const [name,seconds] of phases){
   result[name]=await phase(name,seconds)
   if(!smoke)writeFileSync(output,JSON.stringify(result,null,2)+'\n')
   if(Object.values(result[name].routes).some(r=>r.errors/r.n>=.01))throw Error('Check errors before continuing')

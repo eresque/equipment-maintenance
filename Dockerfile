@@ -17,7 +17,8 @@ COPY --from=build /app/fixtures/ ./fixtures/
 COPY frontend/src/ src/
 COPY tests/ tests/
 COPY docs/ docs/
-COPY README.md CONTRIBUTING.md ./
+COPY README.md CONTRIBUTING.md compose.bench.yaml ./
+COPY bench/ bench/
 
 FROM nginx:alpine AS web
 COPY --from=build /app/dist/ /usr/share/nginx/html/

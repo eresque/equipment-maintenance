@@ -24,3 +24,14 @@
 **/.env*
 **/__pycache__/
 **/.pytest_cache/
+!bench/
+!bench/*.mjs
+!bench/*.md
+!bench/*.ps1
+!bench/*.sql
+!bench/*.py
+!bench/results/
+!bench/results/*.txt
+!bench/results/*.json
+!compose.bench.yaml
+bench/runs/

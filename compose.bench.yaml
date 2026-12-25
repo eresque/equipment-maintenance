@@ -22,8 +22,8 @@ services:
     mem_limit: 512m
     working_dir: /bench
     volumes:
-      - ./bench:/bench:ro
-      - ./bench/results:/results
+      - "${BENCH_SCRIPTS:-./bench}:/bench:ro"
+      - "${BENCH_RESULTS:-./bench/results}:/results"
     environment:
       DEMO_PASSWORD: ${DEMO_PASSWORD}
     command: ["node", "load.mjs"]
