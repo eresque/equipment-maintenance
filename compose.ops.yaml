@@ -1,0 +1,137 @@
+# Separate installation. Never layer this file over compose.yaml.
+name: techpost-ops
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    <<: *runtime
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: maintenance
+      POSTGRES_DB: maintenance
+      POSTGRES_PASSWORD: ${OPS_DB_PASSWORD:?Run init.mjs --ops}
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "maintenance", "-d", "maintenance"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    <<: *runtime
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 8
+
+  api:
+    <<: *runtime
+    image: techpost-api:${RELEASE:?Set RELEASE to a Git commit}
+    pull_policy: never
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: ${OPS_DB_PASSWORD}
+      REDIS_HOST: redis
+      DEMO_PASSWORD: ${OPS_DEMO_PASSWORD:?Run init.mjs --ops}
+      COOKIE_SECURE: "1"
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started, required: false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health',timeout=3)"]
+      interval: 4s
+      timeout: 5s
+      retries: 15
+
+  bootstrap:
+    image: python:3.13-slim
+    network_mode: none
+    command: ["sh", "/ops/bootstrap.sh"]
+    volumes: ["./ops:/ops:ro", "tls:/tls", "trust:/trust", "archives:/archives"]
+    restart: "no"
+
+  web:
+    <<: *runtime
+    image: techpost-web:${RELEASE:?Set RELEASE to a Git commit}
+    pull_policy: never
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "127.0.0.1:${OPS_PORT-8443}:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ops/tls.conf:/etc/nginx/techpost/tls.conf:ro
+      - tls:/tls:ro
+    depends_on:
+      api: {condition: service_healthy}
+      bootstrap: {condition: service_completed_successfully}
+
+  backup:
+    <<: *runtime
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ["sh", "/ops/archive.sh"]
+    command: ["schedule"]
+    environment:
+      PGHOST: db
+      PGUSER: maintenance
+      PGDATABASE: maintenance
+      PGPASSWORD: ${OPS_DB_PASSWORD}
+      PGCONNECT_TIMEOUT: 5
+      INTERVAL_SECONDS: ${BACKUP_INTERVAL:-86400}
+      KEEP: ${BACKUP_KEEP:-7}
+    volumes: [./ops:/ops:ro, archives:/archives]
+    depends_on:
+      db: {condition: service_healthy}
+      api: {condition: service_healthy}
+      bootstrap: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "sh", "/ops/archive.sh", "fresh"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+
+  monitor:
+    <<: *runtime
+    image: python:3.13-slim
+    user: "70:70"
+    command: ["python", "-u", "/ops/monitor.py"]
+    volumes: [./ops:/ops:ro, trust:/trust:ro, archives:/archives:ro]
+    environment:
+      INTERVAL_SECONDS: ${BACKUP_INTERVAL:-86400}
+      RELEASE: ${RELEASE}
+    depends_on:
+      web: {condition: service_started}
+      backup: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "/ops/monitor.py", "check"]
+      interval: 10s
+      timeout: 8s
+      retries: 4
+
+  smoke:
+    image: python:3.13-slim
+    profiles: [test]
+    user: "10001"
+    environment:
+      DEMO_PASSWORD: ${OPS_DEMO_PASSWORD}
+    volumes: [./ops:/ops:ro, trust:/trust:ro]
+    entrypoint: ["python", "/ops/smoke.py"]
+
+volumes:
+  database:
+  archives:
+  tls:
+  trust:

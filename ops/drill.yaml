@@ -1,0 +1,6 @@
+services:
+  web:
+    ports: !reset []
+  backup:
+    environment:
+      DRILL_ONLY: "1"
