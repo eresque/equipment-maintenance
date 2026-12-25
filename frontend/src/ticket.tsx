@@ -190,13 +190,21 @@ export function Details({
     const data = new FormData(form)
     const val = (key: string) => String(data.get(key) || '').trim()
     const body: Record<string, unknown> = { version: t.version }
-    if (action === 'assign')
+    if (action === 'assign') {
+      const due = new Date(val('due_at'))
+      if (!Number.isFinite(due.getTime()) || due <= new Date() || due.getFullYear() > 9999) {
+        setError('Укажите корректный будущий срок')
+        const field = form.elements.namedItem('due_at') as HTMLInputElement
+        field.focus()
+        return
+      }
       Object.assign(body, {
         category_id: +val('category_id'),
         technician_id: +val('technician_id'),
         priority: val('priority'),
-        due_at: new Date(val('due_at')).toISOString(),
+        due_at: due.toISOString(),
       })
+    }
     if (action === 'edit') body.description = val('description')
     if (action === 'submit') body.result = val('note')
     if (action === 'comments') body.text = val('note')
@@ -275,6 +283,7 @@ export function Details({
                   type="datetime-local"
                   name="due_at"
                   required
+                  max="9999-12-31T23:59"
                   min={localTime(new Date())}
                   defaultValue={localTime(new Date(Date.now() + 4 * 3600000))}
                 />

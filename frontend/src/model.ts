@@ -66,8 +66,10 @@ export function queryString(
   technician: string,
   machine: string,
   page: number,
+  order = 'id',
 ) {
   const params = new URLSearchParams({ page: String(page) })
+  if (order !== 'id') params.set('sort', order)
   if (q.trim()) params.set('q', q.trim())
   if (filter === 'late') params.set('overdue', 'true')
   else if (filter !== 'all') params.set('status', filter)

@@ -199,6 +199,26 @@ if (process.env.AFTER_RESTART) {
     await d.row(107).waitFor()
   })
 
+  test('Узкий экран · сортировка, сбой очереди и повтор без потери фильтра', async (t) => {
+    const d = await login(t, 'dispatcher31', 360)
+    const search = d.page.getByLabel('Поиск заявок')
+    assert.equal(await search.getAttribute('maxlength'), '100')
+    await search.fill('Н-07')
+    await d.page.getByText('Найдено 1').waitFor()
+    await d.page.route('**/requests?*sort=due_at*', (route) => route.fulfill({ status: 503 }), { times: 1 })
+    await d.page.getByLabel('Сортировка').selectOption('due_at')
+    await d.page.getByText('Очередь недоступна').waitFor()
+    assert.equal(await d.page.getByText(/^Найдено /).count(), 0)
+    await d.click('Обновить')
+    await d.page.getByText('Найдено 1').waitFor()
+    assert.equal(await search.inputValue(), 'Н-07')
+    assert.equal(await d.page.getByLabel('Сортировка').inputValue(), 'due_at')
+    await d.open(107)
+    assert.equal(await d.dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    await d.page.keyboard.press('Escape')
+    await d.dialog.waitFor({ state: 'hidden' })
+  })
+
   test('Реестр · архивирование сохраняет историю, оборудование исчезает у оператора', async (t) => {
     const d = await login(t, 'dispatcher31')
     await d.click('Оборудование')
