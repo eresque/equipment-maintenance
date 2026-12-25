@@ -1,21 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
   Boxes,
   CalendarDays,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleDashed,
   ClipboardList,
-  Clock3,
   Inbox,
   Layers,
   ListFilter,
+  LogOut,
   Plus,
   RotateCcw,
   Search,
@@ -25,219 +22,192 @@ import {
 import '@fontsource-variable/manrope'
 import './style.css'
 import {
-  actions,
-  canRead,
-  categories,
-  create,
-  equipment,
-  initial,
-  late,
-  machine,
-  now,
-  priorities,
   roles,
-  site,
+  priorities,
   states,
-  technicians,
-  transition,
+  queryString,
+  type Named,
   type Ticket,
-  type Action,
-  type Role,
+  type Profile,
+  type Equipment,
 } from './model'
+import { api, Failure } from './api'
+import { Dialog, Brand } from './shared'
+import { Details, NewTicket, Deadline, Status } from './ticket'
+import { Catalog } from './catalog'
 
-function Status({ ticket: t }: { ticket: Ticket }) {
-  return (
-    <span className={'status ' + t.status}>
-      <i />
-      {states[t.status]}
-    </span>
-  )
-}
-function Deadline({ ticket: t }: { ticket: Ticket }) {
-  if (!t.due) return <span className="muted">Без срока</span>
-  const [day, time] = t.due.split('T')
-  const label = day === now.slice(0, 10) ? 'Сегодня' : day.split('-').reverse().join('.')
-  return (
-    <span className={late(t) ? 'overdue' : 'deadline'}>
-      {late(t) && <Clock3 size={14} />}
-      {label}, {time}
-    </span>
-  )
-}
 function Avatar({ name }: { name: string }) {
   return (
-    <span className={'avatar ' + (name === technicians[1] ? 'lilac' : '')}>
+    <span className={'avatar ' + (name.length % 2 === 0 ? 'lilac' : '')}>
       {name
         .split(' ')
+        .slice(0, 2)
         .map((s) => s[0])
         .join('')}
     </span>
   )
 }
-function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      aria-label={title}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close()
-      }}
-    >
-      <div className="inside">
-        <div className="line">
-          <h2>{title}</h2>
-          <button className="icon" aria-label="Закрыть" onClick={close}>
-            <X />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  )
-}
-function Choice({ label, name, options }: { label: string; name: string; options: string[] }) {
-  return (
-    <label>
-      {label}
-      <select name={name} defaultValue="" required>
-        <option disabled value="">
-          Выберите
-        </option>
-        {options.map((s) => (
-          <option key={s}>{s}</option>
-        ))}
-      </select>
-    </label>
-  )
-}
-function Details({
-  ticket: t,
-  role,
-  tech,
-  save,
-}: {
-  ticket: Ticket
-  role: Role
-  tech: string
-  save: (next: Ticket) => void
-}) {
+
+function App() {
+  const [user, setUser] = useState<Profile | null>()
   const [error, setError] = useState('')
-  const keys = (Object.keys(actions) as Action[]).filter(
-    (k) => actions[k][0] === role && actions[k][1] === t.status,
-  )
-  function act(e: FormEvent<HTMLFormElement>) {
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<Profile>('/session')
+      .then(setUser)
+      .catch((e: Failure) => {
+        setUser(null)
+        if (e.status !== 401) setError(e.message)
+      })
+    function expire() {
+      setUser(null)
+      setError('Сеанс истёк. Войдите снова')
+    }
+    window.addEventListener('session-expired', expire)
+    return () => window.removeEventListener('session-expired', expire)
+  }, [])
+  async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement
-    if (!submitter) return
+    setBusy(true)
+    setError('')
+    const form = new FormData(e.currentTarget)
     try {
-      save(transition(t, role, tech, submitter.value as Action, new FormData(e.currentTarget)))
+      setUser(await api<Profile>('/session', 'POST', Object.fromEntries(form)))
     } catch (ex) {
       setError((ex as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
-  return (
-    <>
-      <Status ticket={t} />
-      <h3>{t.text}</h3>
-      <p>
-        {machine(t.code).name} {t.code} · {site(machine(t.code).site)}
-      </p>
-      {t.tech && (
-        <dl>
-          {[
-            ['Исполнитель', t.tech],
-            ['Категория', t.category],
-            ['Приоритет', priorities[t.priority]],
-            ['Срок', <Deadline ticket={t} />],
-          ].map(([k, v]) => (
-            <div key={String(k)}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {keys.length > 0 && (
-        <form onSubmit={act}>
-          {keys.includes('assign') && (
-            <>
-              <h4>Назначение работы</h4>
-              <div className="pair">
-                <Choice name="category" label="Категория" options={categories} />
-                <Choice name="priority" label="Приоритет" options={priorities} />
-              </div>
-              <Choice name="tech" label="Исполнитель" options={technicians} />
-              <label>
-                Срок завершения
-                <input type="datetime-local" name="due" required min={now} defaultValue="2026-10-26T14:00" />
-              </label>
-            </>
-          )}
-          {keys.includes('submit') && (
+  async function logout() {
+    try {
+      await api('/session', 'DELETE')
+      history.replaceState(null, '', '/')
+      setUser(null)
+      setError('')
+    } catch {
+      setError('Не удалось выйти. Проверьте соединение и повторите попытку')
+    }
+  }
+  if (user === undefined)
+    return (
+      <main className="wrap top" role="status">
+        Загрузка профиля…
+      </main>
+    )
+  if (!user)
+    return (
+      <main className="gate">
+        <section>
+          <Brand />
+          <h1>Вход в систему</h1>
+          <p>Заявки на обслуживание оборудования</p>
+          <form onSubmit={login}>
             <label>
-              Результат работы
-              <textarea name="note" required maxLength={500} />
+              Логин
+              <input name="login" autoComplete="username" required autoFocus />
             </label>
-          )}
-          {keys.includes('cancel') && (
             <label>
-              Причина отмены
-              <textarea name="note" required maxLength={500} />
+              Пароль
+              <input type="password" name="password" autoComplete="current-password" required />
             </label>
-          )}
-          {keys.includes('return') && (
-            <label>
-              Причина возврата (только для доработки)
-              <textarea name="note" maxLength={500} />
-            </label>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <div className="buttons">
-            {keys.map((k) => (
-              <button
-                value={k}
-                key={k}
-                className={['return', 'cancel'].includes(k) ? 'secondary' : 'primary'}
-              >
-                {actions[k][3]}
-              </button>
-            ))}
-          </div>
-        </form>
-      )}
-      <h4>История заявки</h4>
-      <ol>
-        {t.history.map((s, i) => (
-          <li key={i}>{s}</li>
-        ))}
-      </ol>
-    </>
-  )
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              {busy ? 'Входим…' : 'Войти'}
+            </button>
+          </form>
+        </section>
+      </main>
+    )
+  return <Workspace key={user.id} user={user} logout={logout} sessionError={error} />
 }
-function App() {
-  const [rows, setRows] = useState(initial)
-  const [person, setPerson] = useState('dispatcher')
-  const role: Role = technicians.includes(person) ? 'technician' : (person as Role)
+
+function Workspace({
+  user,
+  logout,
+  sessionError,
+}: {
+  user: Profile
+  logout: () => void
+  sessionError: string
+}) {
+  const role = user.role
+  const admin = role === 'admin'
+  const [view, setView] = useState(admin ? 'accounts' : 'queue')
   const [filter, setFilter] = useState('all')
   const [q, setQ] = useState('')
   const [priority, setPriority] = useState('')
-  const [view, setView] = useState<'queue' | 'equipment'>('queue')
-  const [modal, setModal] = useState<null | 'add' | 'reset' | number>(null)
+  const [tech, setTech] = useState('')
+  const [machine, setMachine] = useState('')
+  const [page, setPage] = useState(1)
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [results, setResults] = useState<Ticket[]>([])
+  const [total, setTotal] = useState(0)
+  const [equipment, setEquipment] = useState<Equipment[]>([])
+  const [techs, setTechs] = useState<Named[]>([])
+  const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const visible = rows.filter((t) => canRead(t, role, person))
-  const selected = visible.find((t) => t.id === modal)
-  const available = equipment.filter(
-    (e) =>
-      role === 'dispatcher' || (role === 'operator' ? e.site === 1 : visible.some((t) => t.code === e.code)),
+  const [revision, setRevision] = useState(0)
+  const refresh = () => setRevision((r) => r + 1)
+  const [modal, setModal] = useState<number | 'add' | null>(() =>
+    !admin && /^#\d+$/.test(location.hash) ? Number(location.hash.slice(1)) : null,
   )
+  const open = (id: number | 'add' | null) => {
+    history.replaceState(null, '', typeof id === 'number' ? '#' + id : '/')
+    setModal(id)
+  }
+  const params = queryString(q, filter, priority, tech, machine, page)
+  const registry = role === 'dispatcher' || role === 'operator'
+  useEffect(() => {
+    if (admin || view !== 'queue') return
+    let active = true
+    setLoading(true)
+    setError('')
+    const timer = setTimeout(() => {
+      Promise.all([
+        api<{ items: Ticket[]; total: number }>('/requests?' + params),
+        api<Record<string, number>>('/summary'),
+      ])
+        .then(([res, summary]) => {
+          if (active) {
+            setCounts(summary)
+            setResults(res.items)
+            setTotal(res.total)
+          }
+        })
+        .catch((err) => {
+          if (active) {
+            setResults([])
+            setError(err.message)
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    }, 150)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [params, revision, view, admin])
+  useEffect(() => {
+    if (!registry) return
+    let active = true
+    Promise.all([api<Equipment[]>('/equipment'), role === 'dispatcher' ? api<Named[]>('/technicians') : []])
+      .then(([e, t]) => {
+        if (active) {
+          setEquipment(e)
+          setTechs(t)
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [registry, revision, role, view])
   const stats = [
     { key: 'all', name: 'Все заявки', icon: Layers },
     { key: 'new', name: 'Новые', icon: Inbox },
@@ -245,88 +215,55 @@ function App() {
     { key: 'review', name: 'На проверке', icon: CircleCheck },
     { key: 'late', name: 'Просрочены', icon: AlertTriangle },
   ]
-  const matches = (t: Ticket, key: string) => key === 'all' || (key === 'late' ? late(t) : key === t.status)
-  const search = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase().replace(/^№/, ''))
-  const results = visible.filter(
-    (t) =>
-      matches(t, filter) &&
-      (!priority || priority === priorities[t.priority]) &&
-      search([t.id, t.code, t.text, t.tech, machine(t.code).name].join(' ')),
-  )
-  const resetFilters = () => {
+
+  function resetFilters() {
     setQ('')
     setFilter('all')
     setPriority('')
+    setMachine('')
+    setTech('')
+    setPage(1)
   }
-  const go = (target: typeof view) => {
+  function go(target: string) {
     setView(target)
     resetFilters()
     setMessage('')
+    setError('')
+    refresh()
   }
-  const save = (next: Ticket) => {
-    setRows(rows.map((t) => (t.id === next.id ? next : t)))
-    setMessage('Заявка №' + next.id + ' · ' + states[next.status])
-    setModal(null)
-    resetFilters()
-  }
-  const add = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const text = String(data.get('text')).trim()
-    if (!text) {
-      setError('Опишите неисправность')
-      return
-    }
-    const next = create(Math.max(...rows.map((t) => t.id)) + 1, String(data.get('code')), text)
-    setRows([next, ...rows])
+  function save(t: Ticket) {
+    open(null)
     go('queue')
-    setModal(null)
-    setMessage('Заявка №' + next.id + ' зарегистрирована')
+    setMessage('Заявка №' + t.id + ' · ' + states[t.status])
   }
+  const tabs: Record<string, string> = admin
+    ? { accounts: 'Пользователи', sites: 'Участки', categories: 'Категории', audit: 'Аудит' }
+    : {
+        queue: role === 'technician' ? 'Мои работы' : role === 'operator' ? 'Мои заявки' : 'Очередь заявок',
+        ...(registry ? { equipment: 'Оборудование' } : {}),
+      }
   return (
     <>
       <header>
         <div className="wrap">
-          <div className="brand">
-            <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-              <rect width="36" height="36" rx="10" fill="#2852dc" />
-              <path d="M7 10h22l-3 5H10zm8 7h6v10h-6z" fill="white" />
-            </svg>
-            Техпост
-          </div>
+          <Brand />
           <nav>
-            <button aria-pressed={view === 'queue'} onClick={() => go('queue')}>
-              <ClipboardList />
-              Заявки
-            </button>
-            <button aria-pressed={view === 'equipment'} onClick={() => go('equipment')}>
-              <Boxes />
-              Оборудование
-            </button>
+            {Object.entries(tabs).map(([key, title]) => (
+              <button key={key} aria-pressed={view === key} onClick={() => go(key)}>
+                {key === 'queue' ? <ClipboardList /> : key === 'equipment' ? <Boxes /> : null}
+                {key === 'queue' ? 'Заявки' : title}
+              </button>
+            ))}
           </nav>
           <div className="account">
-            <Avatar name={role === 'technician' ? person : roles[role]} />
+            <Avatar name={user.name} />
             <div>
-              <small>Демо-роль</small>
-              <b>{role === 'technician' ? person : roles[role]}</b>
+              <small>{roles[role]}</small>
+              <b>{user.login}</b>
             </div>
-            <ChevronDown />
-            <select
-              aria-label="Демо-роль"
-              value={person}
-              onChange={(e) => {
-                setPerson(e.target.value)
-                go('queue')
-              }}
-            >
-              <option value="dispatcher">Диспетчер</option>
-              <option value="operator">Оператор</option>
-              {technicians.map((n) => (
-                <option key={n} value={n}>
-                  Техник · {n}
-                </option>
-              ))}
-            </select>
+            <button className="icon" aria-label="Выйти" title="Выйти" onClick={logout}>
+              <LogOut />
+            </button>
           </div>
         </div>
       </header>
@@ -334,36 +271,23 @@ function App() {
         <div className="line top">
           <span>
             <CalendarDays />
-            26 октября 2026 · 09:00
+            {new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
           </span>
-          <button onClick={() => setModal('reset')}>
+          <button onClick={refresh}>
             <RotateCcw />
-            Сбросить демо
+            Обновить
           </button>
         </div>
         <div className="line heading">
-          <h1>
-            {view === 'equipment'
-              ? 'Оборудование'
-              : role === 'technician'
-                ? 'Мои работы'
-                : role === 'operator'
-                  ? 'Мои заявки'
-                  : 'Очередь заявок'}
-          </h1>
+          <h1>{tabs[view]}</h1>
           {role === 'operator' && (
-            <button
-              className="primary"
-              onClick={() => {
-                setError('')
-                setModal('add')
-              }}
-            >
+            <button className="primary" onClick={() => open('add')}>
               <Plus />
               Новая заявка
             </button>
           )}
         </div>
+        {(error || sessionError) && <p role="alert">{sessionError || error}</p>}
         {message && (
           <div className="notice" role="status">
             <Check />
@@ -373,29 +297,26 @@ function App() {
             </button>
           </div>
         )}
-        {view === 'equipment' ? (
-          <div className="machines">
-            {available.map((e) => (
-              <button
-                key={e.code}
-                onClick={() => {
-                  go('queue')
-                  setQ(e.code)
-                }}
-              >
-                <Boxes />
-                <b>
-                  {e.name} · {e.code}
-                </b>
-                <span>{site(e.site)}</span>
-                <strong>
-                  Заявки · {visible.filter((t) => t.code === e.code).length} <ArrowRight />
-                </strong>
-              </button>
-            ))}
-          </div>
+        {view !== 'queue' ? (
+          <Catalog
+            key={view}
+            section={view}
+            user={user}
+            revision={revision}
+            refresh={refresh}
+            show={(id) => {
+              go('queue')
+              setMachine(String(id))
+            }}
+          />
         ) : (
           <>
+            {machine && (
+              <button className="secondary scope" onClick={resetFilters}>
+                {equipment.find((e) => String(e.id) === machine)?.inventory_no || 'Оборудование'} · Все заявки{' '}
+                <X />
+              </button>
+            )}
             <div className="stats">
               {stats.map(({ key, name, icon: Icon }) => (
                 <button
@@ -411,7 +332,7 @@ function App() {
                     <Icon />
                     {name}
                   </span>
-                  <b>{visible.filter((t) => matches(t, key)).length}</b>
+                  <b>{counts[key === 'all' ? 'total' : key === 'late' ? 'overdue' : key] ?? '–'}</b>
                 </button>
               ))}
             </div>
@@ -423,12 +344,39 @@ function App() {
                     type="search"
                     value={q}
                     aria-label="Поиск заявок"
-                    onChange={(e) => setQ(e.target.value)}
+                    onChange={(e) => {
+                      setPage(1)
+                      setQ(e.target.value)
+                    }}
                     placeholder="Номер, оборудование или описание"
                   />
                 </label>
                 <div className="filters">
-                  <select aria-label="Статус" value={filter} onChange={(e) => setFilter(e.target.value)}>
+                  {role === 'dispatcher' && (
+                    <select
+                      aria-label="Исполнитель"
+                      value={tech}
+                      onChange={(e) => {
+                        setPage(1)
+                        setTech(e.target.value)
+                      }}
+                    >
+                      <option value="">Все техники</option>
+                      {techs.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <select
+                    aria-label="Статус"
+                    value={filter}
+                    onChange={(e) => {
+                      setPage(1)
+                      setFilter(e.target.value)
+                    }}
+                  >
                     <option value="all">Все статусы</option>
                     {Object.entries(states).map(([v, s]) => (
                       <option key={v} value={v}>
@@ -440,11 +388,16 @@ function App() {
                   <select
                     aria-label="Приоритет"
                     value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
+                    onChange={(e) => {
+                      setPage(1)
+                      setPriority(e.target.value)
+                    }}
                   >
                     <option value="">Все приоритеты</option>
-                    {priorities.map((s) => (
-                      <option key={s}>{s}</option>
+                    {Object.entries(priorities).map(([v, s]) => (
+                      <option key={v} value={v}>
+                        {s}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -458,17 +411,17 @@ function App() {
                 <span>Срок</span>
               </div>
               {results.map((t) => (
-                <button className="grid item" key={t.id} onClick={() => setModal(t.id)}>
+                <button className="grid item" key={t.id} onClick={() => open(t.id)}>
                   <span className="id">№{t.id}</span>
                   <span className="subject">
-                    <b>{t.text}</b>
+                    <b>{t.description}</b>
                     <small>
-                      {t.code} · {machine(t.code).name}
+                      {t.inventory_no} · {t.equipment_name}
                     </small>
                   </span>
                   <Status ticket={t} />
                   <span className="priority">
-                    {t.priority < 0 ? (
+                    {!t.priority ? (
                       '—'
                     ) : (
                       <>
@@ -478,10 +431,10 @@ function App() {
                     )}
                   </span>
                   <span className="assignee">
-                    {t.tech ? (
+                    {t.technician ? (
                       <>
-                        <Avatar name={t.tech} />
-                        {t.tech}
+                        <Avatar name={t.technician} />
+                        {t.technician}
                       </>
                     ) : role === 'dispatcher' && t.status === 'new' ? (
                       <span className="assign">Назначить</span>
@@ -493,7 +446,7 @@ function App() {
                   <ChevronRight className="arrow" />
                 </button>
               ))}
-              {!results.length && (
+              {!loading && !error && !results.length && (
                 <div className="empty">
                   <CircleDashed />
                   <h3>Заявки не найдены</h3>
@@ -504,69 +457,34 @@ function App() {
                 </div>
               )}
               <footer>
-                Показано {results.length} из {visible.length}
-                <span>Учебные данные</span>
+                <span>{loading ? 'Загрузка…' : 'Найдено ' + total}</span>
+                {(total > 25 || page > 1) && (
+                  <div className="buttons">
+                    <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                      Назад
+                    </button>
+                    {page}
+                    <button disabled={page * 25 >= total} onClick={() => setPage(page + 1)}>
+                      Далее
+                    </button>
+                  </div>
+                )}
               </footer>
             </section>
           </>
         )}
       </main>
-      {selected && (
-        <Dialog title={'Заявка №' + selected.id} close={() => setModal(null)}>
-          <Details ticket={selected} role={role} tech={person} save={save} />
+      {typeof modal === 'number' && (
+        <Dialog title={'Заявка №' + modal} close={() => open(null)}>
+          <Details id={modal} role={role} save={save} refresh={refresh} />
         </Dialog>
       )}
       {modal === 'add' && (
-        <Dialog title="Новая заявка" close={() => setModal(null)}>
-          <form onSubmit={add}>
-            <label>
-              Оборудование
-              <select name="code">
-                {available.map((e) => (
-                  <option key={e.code} value={e.code}>
-                    {e.code} · {e.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Описание неисправности
-              <textarea
-                placeholder="Что произошло и при каких условиях?"
-                required
-                maxLength={500}
-                name="text"
-              />
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button className="primary">Создать заявку</button>
-          </form>
-        </Dialog>
-      )}
-      {modal === 'reset' && (
-        <Dialog title="Сбросить демо?" close={() => setModal(null)}>
-          <p>Все изменения в этой вкладке будут заменены исходными учебными данными.</p>
-          <div className="buttons">
-            <button className="secondary" onClick={() => setModal(null)}>
-              <ArrowLeft />
-              Назад
-            </button>
-            <button
-              className="primary"
-              onClick={() => {
-                setRows(initial)
-                setPerson('dispatcher')
-                go('queue')
-                setModal(null)
-              }}
-            >
-              Сбросить
-            </button>
-          </div>
+        <Dialog title="Новая заявка" close={() => open(null)}>
+          <NewTicket equipment={equipment} save={save} initial={machine ? Number(machine) : undefined} />
         </Dialog>
       )}
     </>
   )
 }
-
 createRoot(document.getElementById('root')!).render(<App />)
