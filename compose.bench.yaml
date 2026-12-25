@@ -1,0 +1,29 @@
+# Run only under a distinct project name, without host ports or persistent demo volumes.
+services:
+  db:
+    volumes: !reset []
+    tmpfs: [/var/lib/postgresql/data]
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    environment:
+      POSTGRES_DB: maintenance
+    cpus: 2
+    mem_limit: 1g
+  api:
+    cpus: 2
+    mem_limit: 768m
+  web:
+    ports: !reset []
+    cpus: 1
+    mem_limit: 256m
+    logging: {driver: none}
+  load:
+    image: node:22-alpine
+    cpus: 1
+    mem_limit: 512m
+    working_dir: /bench
+    volumes:
+      - ./bench:/bench:ro
+      - ./bench/results:/results
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    command: ["node", "load.mjs"]
