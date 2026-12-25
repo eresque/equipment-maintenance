@@ -10,12 +10,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
-    name: Docker · сборка, данные и Chromium
+    name: Docker · PostgreSQL, API и Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: docker compose build web checks
+      - run: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work node:22-alpine node init.mjs
+      - run: docker compose build web checks api api-tests
+      - run: docker compose run --rm api-tests
+      - run: docker compose up -d --wait web
       - run: docker compose run --rm checks

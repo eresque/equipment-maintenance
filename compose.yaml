@@ -1,8 +1,60 @@
+x-db: &database
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_USER: maintenance
+    POSTGRES_PASSWORD: ${DB_PASSWORD:?Generate .env first}
+    POSTGRES_DB: maintenance
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U maintenance -d maintenance -h 127.0.0.1"]
+    interval: 2s
+    timeout: 3s
+    retries: 25
+
+x-api: &api
+  DB_PASSWORD: ${DB_PASSWORD}
+  DEMO_PASSWORD: ${DEMO_PASSWORD:?Generate .env first}
+
 services:
+  db:
+    <<: *database
+    volumes: [data:/var/lib/postgresql/data]
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: base
+    environment:
+      <<: *api
+      DB_HOST: db
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+  test-db:
+    <<: *database
+    profiles: [test]
+    tmpfs: [/var/lib/postgresql/data]
+  api-tests:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: test
+    environment:
+      <<: *api
+      DB_HOST: test-db
+    depends_on:
+      test-db: {condition: service_healthy}
   web:
     build:
       context: .
       target: web
+    depends_on:
+      api: {condition: service_healthy}
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
   checks:
@@ -13,3 +65,5 @@ services:
     init: true
     shm_size: 512mb
     command: ["node", "--test", "tests/checks.mjs", "tests/browser.mjs"]
+volumes:
+  data:
