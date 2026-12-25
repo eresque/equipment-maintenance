@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="312" viewBox="0 0 960 312" role="img">
+<title>IDEF0. Контекст A-0</title>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0L6 3L0 6Z" fill="#334766"/></marker></defs>
+<style>text{font:16px Arial,sans-serif;fill:#162c4b;text-anchor:middle}.bold{font-weight:bold}.line{stroke:#334766;stroke-width:2;fill:none;marker-end:url(#arrow)}.task{fill:#eff5ff;stroke:#2854a2;stroke-width:2}.edge{fill:none;stroke:#334766;stroke-width:1.6}</style>
+<rect width="100%" height="100%" fill="white"/>
+<rect class="task" x="307" y="92" width="346" height="132"/>
+<text class="bold" x="480" y="149">Управлять заявками на ТО</text>
+<text class="bold" x="480" y="173">оборудования</text>
+<text x="625" y="211">A0</text>
+<path class="line" d="M30 158H307"/><text x="161" y="125">Сообщение оператора</text><text x="161" y="146">и код оборудования</text>
+<path class="line" d="M480 46V92"/><text x="480" y="33">Права ролей, регламент переходов и сроки</text>
+<path class="line" d="M653 158H924"/><text x="787" y="125">Решение по заявке</text><text x="787" y="146">и история обслуживания</text>
+<path class="line" d="M480 266V224"/><text x="480" y="291">Оператор, диспетчер, техник, веб-система и БД</text>
+</svg>
