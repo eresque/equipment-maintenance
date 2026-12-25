@@ -1,6 +1,7 @@
 from datetime import datetime, UTC
 from typing import Annotated, Literal
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Header, Query, Response
+from summary_cache import cache, FIELDS, TTL, summary_key
 from pydantic import AwareDatetime, BaseModel, Field
 from db import one, query
 from security import DB, User, Input, Problem, require, audit
@@ -138,7 +139,9 @@ def listing(
             params[key] = value
     if overdue is not None:
         conditions.append(LATE if overdue else "NOT " + LATE)
+    source = " FROM requests r"
     if q.strip():
+        source += " JOIN equipment e ON e.id=r.equipment_id"
         conditions.append(
             "strpos(lower(concat_ws(' ',r.id,e.inventory_no,e.name,r.description)),lower(:q))>0"
         )
@@ -149,40 +152,56 @@ def listing(
         "due_at": "r.due_at NULLS LAST,r.id DESC",
         "priority": "CASE r.priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,r.id DESC",
     }[sort]
-    total = one(db, "SELECT count(*) AS n" + JOIN + where, **params).n
+    total = one(db, "SELECT count(*) AS n" + source + where, **params).n
+    # Skip only narrow ids. Join the four reference tables for the requested page.
+    page_sql = (
+        "SELECT r.id"
+        + source
+        + where
+        + " ORDER BY "
+        + order
+        + " LIMIT :limit OFFSET :offset"
+    )
     rows = query(
         db,
-        SELECT + where + " ORDER BY " + order + " LIMIT :limit OFFSET :offset",
+        "WITH page_ids AS MATERIALIZED ("
+        + page_sql
+        + ") "
+        + SELECT
+        + " JOIN page_ids p ON p.id=r.id ORDER BY "
+        + order,
         **params,
     ).all()
     return {"items": rows, "total": total}
 
 
 @router.get("/summary", response_model=dict[str, int])
-def summary(db: DB, user: User):
-    counts = dict.fromkeys(
-        [
-            "new",
-            "assigned",
-            "working",
-            "review",
-            "closed",
-            "cancelled",
-            "overdue",
-            "total",
-        ],
-        0,
-    )
+def summary(db: DB, user: User, response: Response):
+    condition = scope(user)
+    key = summary_key(user)
+    response.headers["Cache-Control"] = "no-store"
+    cached = cache.read(key)
+    if cached is not None:
+        response.headers["X-Summary-Cache"] = "HIT"
+        return cached
+
+    counts = dict.fromkeys(FIELDS, 0)
+    expires = user.checked_at + TTL
     for row in query(
         db,
-        f"SELECT status,count(*) AS n,count(*) FILTER (WHERE {LATE}) AS late FROM requests r WHERE "
-        + scope(user)
-        + " GROUP BY status",
+        f"""SELECT status, count(*) AS n, count(*) FILTER (WHERE {LATE}) AS late,
+                   min(due_at) FILTER (WHERE due_at >= now()
+                     AND status NOT IN ('closed','cancelled')) AS next_deadline
+            FROM requests r WHERE {condition} GROUP BY status""",
         uid=user.id,
     ):
         counts[row.status] = row.n
         counts["total"] += row.n
         counts["overdue"] += row.late
+        if row.next_deadline:
+            expires = min(expires, row.next_deadline)
+    stored = cache.write(key, counts, expires)
+    response.headers["X-Summary-Cache"] = "MISS" if stored else "BYPASS"
     return counts
 
 
@@ -193,14 +212,22 @@ def detail(id: int, db: DB, user: User):
 
 @router.get("/requests/{id}/events", response_model=list[Event])
 def events(id: int, db: DB, user: User):
-    ticket(db, user, id)
-    return query(
+    visibility = scope(user)
+    rows = query(
         db,
-        """SELECT actor_id,a.name AS actor,action,previous_status,next_status,occurred_at,
-        e.version,reason,w.text FROM request_events e JOIN accounts a ON a.id=e.actor_id
-        LEFT JOIN work_log w USING(request_id,version) WHERE request_id=:id ORDER BY e.version""",
+        f"""SELECT e.actor_id,a.name AS actor,e.action,e.previous_status,e.next_status,e.occurred_at,
+        e.version,e.reason,w.text FROM requests r
+        JOIN request_events e ON e.request_id=r.id
+        JOIN accounts a ON a.id=e.actor_id
+        LEFT JOIN work_log w ON w.request_id=e.request_id AND w.version=e.version
+        WHERE r.id=:id AND {visibility} ORDER BY e.version""",
         id=id,
+        uid=user.id,
     ).all()
+    # Creation always inserts the first event in the same transaction.
+    if not rows:
+        raise Problem(404, "Заявка не найдена")
+    return rows
 
 
 def record(db, user, row, action, before=None, reason=None, work=None):

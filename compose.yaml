@@ -14,7 +14,23 @@ x-api: &api
   DB_PASSWORD: ${DB_PASSWORD}
   DEMO_PASSWORD: ${DEMO_PASSWORD:?Generate .env first}
 
+x-cache: &cache
+  image: redis:7.4-alpine
+  command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+  cpus: 0.5
+  mem_limit: 128m
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 2s
+    timeout: 1s
+    retries: 15
+
 services:
+  redis:
+    <<: *cache
+  test-redis:
+    <<: *cache
+    profiles: [test]
   db:
     <<: *database
     volumes: [data:/var/lib/postgresql/data]
@@ -26,9 +42,11 @@ services:
     environment:
       <<: *api
       DB_HOST: db
+      REDIS_HOST: redis
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
     depends_on:
       db: {condition: service_healthy}
+      redis: {condition: service_started, required: false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
       interval: 3s
@@ -47,8 +65,10 @@ services:
     environment:
       <<: *api
       DB_HOST: test-db
+      REDIS_HOST: test-redis
     depends_on:
       test-db: {condition: service_healthy}
+      test-redis: {condition: service_healthy}
   web:
     build:
       context: .

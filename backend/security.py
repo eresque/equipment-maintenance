@@ -71,7 +71,8 @@ def csrf(
 def current(db: DB, token: Token):
     user = one(
         db,
-        """SELECT a.id,login,name,role,site_id,active FROM accounts a
+        """SELECT a.id,login,name,role,site_id,active,now() AS checked_at,
+        (SELECT revision FROM summary_epoch) AS summary_revision FROM accounts a
         JOIN sessions s ON s.account_id=a.id WHERE s.token_hash=:token AND s.expires_at>now() AND active""",
         token=digest(token),
     )

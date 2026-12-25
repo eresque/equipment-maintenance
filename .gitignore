@@ -44,3 +44,4 @@ playwright-report/
 test-results/
 pgdata/
 redis-data/
+bench/runs/

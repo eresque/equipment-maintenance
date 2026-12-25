@@ -1,4 +1,5 @@
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, UTC, timedelta
 from threading import Barrier
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from main import app
 from db import engine, query
 from seed import seed
+from summary_cache import cache
 
 BASE = "/api/v1"
 PASSWORD = os.environ["DEMO_PASSWORD"]
@@ -184,6 +186,7 @@ def test_concurrent_dispatch():
 
 def test_rollback():
     d = client("dispatcher31")
+    check_summary(d, "MISS", 1)
     with engine.begin() as db:
         query(
             db,
@@ -193,6 +196,7 @@ def test_rollback():
         assert d.post(R + "/assign", json=assign()).status_code == 409
         assert d.get(R).json()["version"] == 1
         assert len(d.get(R + "/events").json()) == 1
+        assert check_summary(d, "HIT", 1)["new"] == 1
     finally:
         with engine.begin() as db:
             query(db, "ALTER TABLE request_events DROP CONSTRAINT test_failure")
@@ -236,3 +240,100 @@ def test_catalogs():
     assert a.delete("/categories/4").status_code == 204
     assert "password" not in a.get("/audit").text
     assert a.get("/audit").json()[0]["action"] == "delete"
+
+
+def check_summary(c, expected, total):
+    response = c.get("/summary")
+    assert response.status_code == 200
+    assert response.headers["X-Summary-Cache"] == expected
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json()["total"] == total
+    return response.json()
+
+
+def test_cache_scope_and_commit():
+    dispatcher = client("dispatcher31")
+    operator = client("operator11")
+    tech = client("technician21")
+    other = client("technician22")
+    for c, total in [(dispatcher, 1), (operator, 1), (tech, 0), (other, 0)]:
+        check_summary(c, "MISS", total)
+        check_summary(c, "HIT", total)
+    assert dispatcher.post(R + "/assign", json=assign()).status_code == 200
+    for c in [dispatcher, operator, tech]:
+        assert check_summary(c, "MISS", 1)["assigned"] == 1
+    assert check_summary(other, "MISS", 0)["assigned"] == 0
+    assert create(operator).status_code == 201
+    assert check_summary(operator, "MISS", 2)["new"] == 1
+    check_summary(other, "MISS", 0)
+    assert client("admin41").get("/summary").status_code == 403
+    assert client().get("/summary").status_code == 401
+    assert tech.delete("/session").status_code == 204
+    assert tech.get("/summary").status_code == 401
+
+
+def test_cache_deadline_and_bad_value():
+    dispatcher = client("dispatcher31")
+    check_summary(dispatcher, "MISS", 1)
+    with engine.begin() as conn:
+        rev = query(conn, "SELECT revision FROM summary_epoch").one().revision
+    key = f"summary:v1:all:dispatcher:1:31:{rev}"
+    assert 0 < cache.client.pttl(key) <= 30_000
+    cache.client.set(key, "{}", ex=30)
+    assert check_summary(dispatcher, "MISS", 1)["new"] == 1
+    data = assign()
+    data["due_at"] = (datetime.now(UTC) + timedelta(seconds=2)).isoformat()
+    assert dispatcher.post(R + "/assign", json=data).status_code == 200
+    assert check_summary(dispatcher, "MISS", 1)["overdue"] == 0
+    with engine.begin() as conn:
+        rev = query(conn, "SELECT revision FROM summary_epoch").one().revision
+    assert 0 < cache.client.pttl(f"summary:v1:all:dispatcher:1:31:{rev}") <= 2000
+    time.sleep(2.05)
+    assert check_summary(dispatcher, "MISS", 1)["overdue"] == 1
+    assert dispatcher.get("/requests?overdue=true").json()["total"] == 1
+
+
+def test_cache_recovery_without_losing_writes(monkeypatch):
+    from redis.exceptions import TimeoutError
+
+    d = client("dispatcher31")
+    check_summary(d, "MISS", 1)
+    with monkeypatch.context() as patch:
+
+        def timeout(*args, **kwargs):
+            raise TimeoutError("test")
+
+        patch.setattr(cache.client, "get", timeout)
+        patch.setattr(cache, "retry_after", 0)
+        check_summary(d, "BYPASS", 1)
+        assert d.post(R + "/assign", json=assign()).status_code == 200
+        assert check_summary(d, "BYPASS", 1)["assigned"] == 1
+    # The old key is still present in Redis when connectivity recovers.
+    assert check_summary(d, "MISS", 1)["assigned"] == 1
+    assert check_summary(d, "HIT", 1)["assigned"] == 1
+
+
+def test_page_boundaries_and_visibility():
+    op = client("operator11")
+    for i in range(5):
+        create(op, key=str(i))
+    other = client("operator12")
+    assert create(other, equipment=9).status_code == 201
+    for sort in ["id", "priority", "due_at"]:
+        parts = [
+            op.get(f"/requests?sort={sort}&page={page}&limit=2").json()
+            for page in range(1, 5)
+        ]
+        assert all(p["total"] == 6 for p in parts)
+        ids = [t["id"] for p in parts for t in p["items"]]
+        assert len(set(ids)) == len(ids) == 6
+        assert ids == sorted(ids, reverse=True)
+        assert parts[-1]["items"] == []
+    assert (
+        op.get(
+            "/requests", params={"q": "Резервный насос", "page": 2, "limit": 2}
+        ).json()["total"]
+        == 5
+    )
+    assert op.get("/requests?equipment_id=9").json()["total"] == 0
+    assert other.get(R + "/events").status_code == 404

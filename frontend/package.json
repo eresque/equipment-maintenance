@@ -2,7 +2,7 @@
   "name": "maintenance-web",
   "version": "1.0.0",
   "scripts": {
-    "build": "tsc && mkdir -p dist && cp index.html dist/ && esbuild src/main.tsx --bundle --minify --outfile=dist/app.js --loader:.woff2=file --loader:.woff=file"
+    "build": "tsc && node build.mjs"
   },
   "private": true,
   "type": "module",
