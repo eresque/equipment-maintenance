@@ -1,0 +1,33 @@
+{
+  "reference_time": "2027-02-01T09:00:00+03:00",
+  "sites": [
+    {"id": 1, "name": "Участок насосов"},
+    {"id": 2, "name": "Компрессорный участок"}
+  ],
+  "accounts": [
+    {"id": 11, "role": "operator", "site_id": 1, "active": true},
+    {"id": 12, "role": "operator", "site_id": 2, "active": true},
+    {"id": 21, "role": "technician", "site_id": 1, "active": true},
+    {"id": 22, "role": "technician", "site_id": 1, "active": true},
+    {"id": 23, "role": "technician", "site_id": 1, "active": false},
+    {"id": 31, "role": "dispatcher", "site_id": 1, "active": true},
+    {"id": 32, "role": "dispatcher", "site_id": 2, "active": true},
+    {"id": 41, "role": "admin", "site_id": 1, "active": true}
+  ],
+  "equipment": [
+    {"id": 7, "inventory_no": "Н-07", "name": "Насос", "site_id": 1, "active": true},
+    {"id": 8, "inventory_no": "Н-08", "name": "Резервный насос", "site_id": 1, "active": true},
+    {"id": 9, "inventory_no": "К-01", "name": "Компрессор", "site_id": 2, "active": true}
+  ],
+  "categories": [
+    {"id": 3, "name": "Механика"},
+    {"id": 4, "name": "Электрика"}
+  ],
+  "requests": [
+    {"id": 107, "equipment_id": 7, "author_id": 11, "description": "Сильная вибрация при пуске", "status": "new", "version": 1, "technician_id": null, "category_id": null, "priority": null, "due_at": null}
+  ],
+  "request_events": [
+    {"id": 1, "request_id": 107, "actor_id": 11, "action": "create", "previous_status": null, "next_status": "new", "occurred_at": "2027-02-01T08:55:00+03:00", "reason": null}
+  ],
+  "work_log": []
+}
