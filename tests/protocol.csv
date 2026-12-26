@@ -10,5 +10,5 @@ TC-08,passed,При потере ответа браузер сохранил в
 TC-09,passed,История доступна и удалена только свободная категория,89a69d6,Chromium 159,tests/browser.mjs,
 TC-10,passed,При наступлении срока и отключении Redis сводка совпала с очередью. При восстановлении получены MISS и HIT,c0e4ce2,Docker,docs/performance.md,
 TC-11,passed,Обновление и откат с проверкой двух заявок и семи событий. Три восстановления совпали по четырём таблицам,b08bdac,Docker HTTPS,docs/recovery.md,
-TC-12,passed,Три ширины экрана и клавиатура в Chromium. Остальные среды в матрице,89a69d6,Chromium 159,docs/testing.md,
+TC-12,passed,Н-07 от создания до приёмки на трёх ширинах в каждом движке. Клавиатура и axe в Chromium,315e3b1,Chromium + Firefox + WebKit в Docker,docs/technical-review.md,
 TC-13,passed,При ошибке вставки события версия и состояние сохранены,89a69d6,PostgreSQL 17,backend/test_api.py#test_rollback,
