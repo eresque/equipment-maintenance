@@ -2,10 +2,28 @@
 services:
   web:
     ports: !reset []
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/v1/health"]
+      interval: 2s
+      timeout: 4s
+      retries: 20
   checks:
     environment:
       DEMO_PASSWORD: ${DEMO_PASSWORD}
       APP_URL: http://web
     depends_on:
-      web: {condition: service_started}
-    command: ["node", "--test", "tests/checks.mjs", "tests/model.mjs", "tests/browser.mjs"]
+      web: {condition: service_healthy}
+    command: ["node", "--test", "tests/checks.mjs", "tests/style.mjs", "tests/model.mjs", "tests/browser.mjs"]
+  matrix:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: tests/matrix.Dockerfile
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      APP_URL: http://127.0.0.1
+    network_mode: service:web
+    init: true
+    shm_size: 1gb
+    depends_on:
+      web: {condition: service_healthy}

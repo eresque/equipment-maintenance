@@ -15,6 +15,7 @@ FROM browser AS checks
 COPY --from=build /app/dist/ ./dist/
 COPY --from=build /app/fixtures/ ./fixtures/
 COPY frontend/src/ src/
+COPY frontend/build.mjs init.mjs ./
 COPY tests/ tests/
 COPY docs/ docs/
 COPY README.md CONTRIBUTING.md compose.bench.yaml ./

@@ -84,6 +84,6 @@ services:
       target: checks
     init: true
     shm_size: 512mb
-    command: ["node", "--test", "tests/checks.mjs", "tests/model.mjs"]
+    command: ["node", "--test", "tests/checks.mjs", "tests/style.mjs", "tests/model.mjs"]
 volumes:
   data:
