@@ -1,5 +1,6 @@
 """Redis is optional. Only cache counters after a fresh session check in PostgreSQL."""
 
+from contracts import SummaryEpoch
 import json
 import os
 import time
@@ -83,6 +84,5 @@ cache = SummaryCache(
 
 def summary_key(user):
     # /summary has no filters. The epoch changes in the same transaction as the ticket.
-    return (
-        f"summary:v1:all:{user.role}:{user.site_id}:{user.id}:{user.summary_revision}"
-    )
+    epoch = SummaryEpoch(revision=str(user.summary_revision))
+    return f"summary:v1:all:{user.role}:{user.site_id}:{user.id}:{epoch.revision}"
