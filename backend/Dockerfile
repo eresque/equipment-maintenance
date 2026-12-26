@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 FROM dependencies AS test
 RUN pip install --no-cache-dir pytest==8.4.2 httpx==0.28.1 ruff==0.13.1
+COPY docs/rest.md .
 COPY backend/ .
 COPY tests/fixtures/maintenance.json .
 USER 10001

@@ -15,6 +15,8 @@
 
 Техник technician23 отключён для отрицательного теста. Рабочие даты берутся с сервера. Для назначения выберите будущий срок. Начальный набор содержит одну заявку №107, время её регистрации соответствует моменту загрузки.
 
+[Запросы и ответы всех операций](rest.md) сверяются с OpenAPI и тестовой БД при каждом PR. Для обновления файла запустите в PowerShell из корня проекта после создания .env команду `docker compose -p techpost-examples run --rm --build --user 0 -e EXPORT_EXAMPLES=1 -v "${PWD}/docs:/out" api-tests sh -ec "alembic upgrade head && python -m pytest -q -p no:cacheprovider test_contract.py"`. Используется только временная test-db.
+
 ## Проверка API
 
 1. В Swagger UI открыть POST /api/v1/session, нажать Try it out, в X-Requested-With указать Techpost. Ввести login и password из локальной установки. Для каждого изменяющего запроса повторять заголовок. Вход выдаёт HttpOnly cookie с SameSite=Strict на 8 часов. Браузер передаёт её автоматически. Запросы с других источников через CORS не разрешены.
