@@ -1,7 +1,8 @@
 """Persistence for the request queue. All calls share the request transaction."""
 
 from db import one, query
-from security import Problem, audit, require
+from contracts import Problem, require, WorkLog
+from access_repository import audit
 
 
 class ByNumber:
@@ -162,12 +163,14 @@ class PostgresRepository:
             query(
                 db,
                 """INSERT INTO work_log(request_id,author_id,version,kind,text)
-                  VALUES (:id,:actor,:version,:kind,:work)""",
-                id=row.id,
-                actor=user.id,
-                version=row.version,
-                kind="comment" if action == "comments" else "result",
-                work=work,
+                  VALUES (:request_id,:author_id,:version,:kind,:text)""",
+                **WorkLog(
+                    request_id=row.id,
+                    author_id=user.id,
+                    version=row.version,
+                    kind="comment" if action == "comments" else "result",
+                    text=work,
+                ).model_dump(),
             )
         audit(db, user, action, "requests", row.id)
 

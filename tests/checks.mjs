@@ -125,3 +125,20 @@ test('Числа из протокола защиты воспроизводят
   assert.equal(current.length, 1)
   assert.ok(audit.includes('с ' + number(previous[0]) + ' до ' + number(current[0]) + ' байт'))
 })
+
+test('Протокол 9.2 совпадает с четырьмя измерительными окнами', () => {
+  const data = JSON.parse(read('bench/results/ramp.json'))
+  const report = read('docs/technical-review.md')
+  let total = 0
+  for (const clients of [1, 5, 10, 20]) {
+    const { seconds, routes } = data['clients' + clients]
+    const results = ['queue', 'summary', 'deep', 'history'].map(name => routes[name])
+    assert.ok(seconds >= 20 && data['warm' + clients].seconds >= 5)
+    assert.ok(results.every(route => route.n > 0 && route.errors === 0 && route.p95 < 500))
+    const count = results.reduce((sum, route) => sum + route.n, 0)
+    total += count
+    const row = [clients, count, (count / seconds).toFixed(2), ...results.map(route => route.p95), 0]
+    assert.ok(report.includes('| ' + row.join(' | ') + ' |'))
+  }
+  assert.ok(report.includes(total.toLocaleString('ru-RU').replaceAll('\u00a0', ' ') + ' запроса'))
+})

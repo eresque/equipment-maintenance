@@ -5,8 +5,11 @@ from sqlalchemy.exc import IntegrityError
 import security
 import catalog
 import tickets
-from security import DB, Error, Problem
-from db import one
+from security import DB, User
+from contracts import Error, Problem, Health, ClientReport
+from access_repository import check_database
+from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
+import logging
 
 messages = {
     401: "Требуется вход",
@@ -14,10 +17,11 @@ messages = {
     404: "Запись не найдена",
     409: "Конфликт данных",
     422: "Проверьте поля",
+    503: "База данных недоступна",
 }
 app = FastAPI(
     title="Техпост",
-    version="1.0",
+    version="1.1",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url=None,
@@ -33,9 +37,9 @@ for router, tag in [
     app.include_router(router, prefix="/api/v1", tags=[tag])
 
 
-@app.get("/api/v1/health")
+@app.get("/api/v1/health", response_model=Health)
 def health(db: DB):
-    one(db, "SELECT id FROM accounts LIMIT 1")
+    check_database(db)
     return {"ok": True}
 
 
@@ -50,6 +54,7 @@ async def failed(request, exc):
                 404: "not_found",
                 409: "conflict",
                 422: "invalid",
+                503: "unavailable",
             }[exc.status],
             "message": exc.message,
             "field": exc.field,
@@ -75,3 +80,17 @@ async def conflict(request, exc):
     return await failed(
         request, Problem(409, "Нарушена уникальность или связь с другой записью")
     )
+
+
+@app.exception_handler(OperationalError)
+@app.exception_handler(PoolTimeout)
+async def unavailable(request, exc):
+    return await failed(
+        request, Problem(503, "Сервис временно недоступен. Повторите попытку")
+    )
+
+
+@app.post("/api/v1/client-errors", status_code=204, tags=["Диагностика"])
+def report_error(data: ClientReport, user: User):
+    # Fixed categories only. No exception messages, URLs or user identifiers.
+    logging.getLogger("uvicorn.error").warning("client_error kind=%s", data.kind)

@@ -44,3 +44,5 @@ bench/runs/
 !ops/*.py
 !ops/*.sh
 !ops/*.conf
+
+!init.mjs

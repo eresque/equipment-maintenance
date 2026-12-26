@@ -1,5 +1,7 @@
 # Проверка локальной сборки
 
+Актуальные дополнения к протоколам приведены в [результатах 9.2](technical-review.md). Номера версий и подсчёты в предыдущих прогонах оставлены для воспроизводимости.
+
 [Инструкция запуска](../README.md) · [План приёмки](acceptance.md) · [Протокол по сценариям](../tests/protocol.csv) · [Журнал GitHub Actions](https://github.com/eresque/equipment-maintenance/actions/workflows/checks.yml)
 
 Самопроверка роли В. Версия 89a69d6, клиент 3b77ce3, сервер из PR #12. Дата технического прогона 25.12.2026. Сроки [учебного плана](calendar.md) ведутся отдельно. Docker Compose 2.40.3, PostgreSQL 17.12, Python 3.13, Node.js 22, исходный набор maintenance.json с одной заявкой Н-07.
@@ -42,7 +44,9 @@ TC-10 проверяется в test_cache_deadline_and_bad_value, test_cache_sc
 | Chromium 159.0.8154.58, Linux в Docker | 1366 × 900 | [Очередь](screens/queue-1366.png), назначение, возврат, приёмка, справочники и журнал |
 | Тот же браузер | 768 × 900 | [Планшет](screens/queue-768.png), изменение устаревшей версии, фильтры и пустая выдача |
 | Тот же браузер | 390 × 900 | [Телефон](screens/queue-390.png), открытие формы с клавиатуры, создание, повтор, правка, отмена и действия техника |
-| Chrome, Edge, Firefox, Safari и физические мобильные устройства | — | Полный маршрут в этих средах не выполнялся. Изменение размера окна Chromium проверяет адаптивность |
+| Chromium 159, Linux в Docker | 360 × 900 | [Узкая очередь](screens/queue-360.png), порядок фильтров, возврат к заявке и сохранение настроек |
+| Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2 в Playwright для Linux | 320, 768 и 1366 × 900 для каждого движка | Девять маршрутов от создания до приёмки. В Chromium дополнительно axe-core на четырёх экранах при каждой ширине |
+| Chrome, Edge, Safari и физические мобильные устройства | — | Полный маршрут в этих средах отдельно не выполнялся. Размер окна не проверяет сенсорную клавиатуру и поведение устройства |
 
 Самопроверка выявила ошибку формирования схем PATCH при первом старте API. После исправления в ee73608 схема OpenAPI открылась, частичная правка и все серверные проверки прошли. При подключении API обновлены CSS-селекторы приоритета под строковые значения. Повторный прогон включал назначение с высоким приоритетом. Учебный срок в тесте специально вынесен за текущий год.
 
@@ -63,6 +67,15 @@ docker compose -p techpost-check01 -f compose.yaml -f compose.test.yaml run --rm
 docker compose -p techpost-check01 -f compose.yaml -f compose.test.yaml up -d --wait redis
 docker compose -p techpost-check01 -f compose.yaml -f compose.test.yaml run --rm --no-deps checks node tests/redis-outage.mjs up
 docker compose -p techpost-check01 -f compose.yaml -f compose.test.yaml --profile test down
+```
+
+Для матрицы нужен ещё один чистый проект. Контейнер браузеров использует сетевое пространство nginx. Адрес 127.0.0.1 остаётся внутри него.
+
+```sh
+docker compose -p techpost-matrix01 -f compose.yaml -f compose.test.yaml build api web matrix
+docker compose -p techpost-matrix01 -f compose.yaml -f compose.test.yaml up -d --wait web
+docker compose -p techpost-matrix01 -f compose.yaml -f compose.test.yaml run --rm --no-deps matrix
+docker compose -p techpost-matrix01 -f compose.yaml -f compose.test.yaml --profile test down
 ```
 
 Команда down оставляет именованный том для разбора. GitHub Actions выполняет проверки в отдельном проекте на чистом runner. Логи и снимки экрана не должны содержать начальный пароль или значения cookie.

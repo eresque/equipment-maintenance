@@ -147,6 +147,7 @@ erDiagram
 | POST /requests/{id}/return, POST /requests/{id}/cancel | version и обязательная reason от 1 до 500 символов |
 | GET /summary | Счётчики по состояниям и просрочкам для доступных пользователю записей |
 | GET /technicians | Для диспетчера — список активных техников с полями id и name |
+| POST /client-errors | Только после входа. Одно поле kind со значением render, network, server или runtime. Успех 204 |
 | GET /audit | Для администратора — до 200 последних действий, начиная с наибольшего id |
 | GET /health | Без входа. При успешном запросе к БД возвращает 200 и `{"ok":true}`. Доступность Redis проверяет монитор |
 

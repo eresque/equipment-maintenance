@@ -5,7 +5,8 @@ from summary_cache import cache, FIELDS, TTL, summary_key
 from pydantic import AwareDatetime, BaseModel, Field
 from request_repository import PostgresRepository, ORDERS
 from request_service import RequestService
-from security import DB, User, RecordId, Input
+from security import DB, User
+from contracts import RecordId, Input
 
 router = APIRouter()
 Note = Annotated[str, Field(min_length=1, max_length=500)]

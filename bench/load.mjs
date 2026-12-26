@@ -4,8 +4,9 @@ import { writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const label = process.argv[2]
+const ramp = label === 'ramp'
 const control = /^control-(before|after)-[12]$/.test(label)
-if (!control && !['before', 'after', 'smoke'].includes(label)) throw Error('Unknown benchmark run')
+if (!ramp && !control && !['before', 'after', 'smoke'].includes(label)) throw Error('Unknown benchmark run')
 const smoke = label === 'smoke'
 const agents = Array.from({length:20}, () => new Agent({keepAlive:true,maxSockets:1}))
 const users = []
@@ -55,10 +56,10 @@ function stats(rows,elapsed){
     rps:+(rows.length*1000/elapsed).toFixed(2),
     bytes:good.length?Math.round(good.reduce((s,r)=>s+r.bytes,0)/good.length):null,states}
 }
-async function phase(name,seconds){
+async function phase(name,seconds,clients=agents.length){
   const samples={}
   const start=performance.now()
-  await Promise.all(agents.map(async(_,index)=>{
+  await Promise.all(agents.slice(0,clients).map(async(_,index)=>{
     let step=index
     do{
       const k=seconds?mix[step++%mix.length]:'summary'
@@ -85,10 +86,10 @@ for(const [i] of agents.entries()){
 }
 const result={}
 const output='/results/'+label+'.json'
-const phases = control ? [['preheat',10],['run1',30]] :
+const phases = ramp ? [1,5,10,20].flatMap(n => [['warm'+n,5,n], ['clients'+n,20,n]]) : control ? [['preheat',10],['run1',30]] :
   [['cold',0],['warm',0],['preheat',smoke?2:60],['run1',smoke?3:300],['run2',300],['run3',300]]
-for(const [name,seconds] of phases){
-  result[name]=await phase(name,seconds)
+for(const [name,seconds,clients] of phases){
+  result[name]=await phase(name,seconds,clients)
   if(!smoke)writeFileSync(output,JSON.stringify(result,null,2)+'\n')
   if(Object.values(result[name].routes).some(r=>r.errors/r.n>=.01))throw Error('Check errors before continuing')
   if(smoke&&name==='run1')break

@@ -9,7 +9,7 @@
   background: #f4f6fb;
   --blue: #254fd5;
   --border: #e0e5ef;
-  --muted: #607089;
+  --muted: #52627b;
   font-weight: 550;
 }
 body,
@@ -48,7 +48,7 @@ button:hover {
 }
 :focus-visible,
 .account:focus-within {
-  outline: 3px solid #799aff;
+  outline: 3px solid #2550c6;
   outline-offset: 2px;
 }
 svg.lucide {
@@ -268,7 +268,7 @@ textarea,
 }
 input::placeholder,
 textarea::placeholder {
-  color: #728099;
+  color: #53647e;
   font-weight: 500;
 }
 .grid {
@@ -348,7 +348,7 @@ textarea::placeholder {
   background: #e3f6f8;
 }
 .status.working {
-  color: #945407;
+  color: #804804;
   background: #fff2d6;
 }
 .status.review {
@@ -356,7 +356,7 @@ textarea::placeholder {
   background: #f2ecff;
 }
 .status.closed {
-  color: #087553;
+  color: #086143;
   background: #dff7ec;
 }
 .status.cancelled {
@@ -391,7 +391,7 @@ textarea::placeholder {
   width: 15px;
 }
 .arrow {
-  color: #8895ac;
+  color: #53647e;
 }
 footer {
   font-size: 12px;
@@ -847,4 +847,78 @@ nav {
   .gate section {
     min-width: 0;
   }
+}
+
+body {
+  min-width: 320px;
+}
+.language {
+  color: #385079;
+  padding: 6px;
+  min-height: 34px;
+  border-radius: 8px;
+  gap: 5px;
+  font-size: 13px;
+}
+.language:hover {
+  background: #edf2ff;
+}
+.problem, .warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.problem {
+  background: #fff1f1;
+  color: #9c2233;
+  border: 1px solid #facaca;
+}
+.warning {
+  background: #fff6de;
+  color: #794409;
+  border: 1px solid #edd8ac;
+}
+.problem svg, .warning svg {
+  margin-top: 2px;
+}
+.problem p, .warning p, .gate .problem p:not([role]) {
+  color: inherit;
+}
+main > .problem, .gate .problem {
+  margin-bottom: 16px;
+}
+.notice {
+  flex-wrap: wrap;
+}
+input::placeholder, textarea::placeholder {
+  color: #58667c;
+  opacity: 1;
+}
+@media (max-width: 440px) {
+  header .brand { font-size: 17px; gap: 4px; }
+  .account { gap: 4px; }
+  .account b { max-width: 76px; }
+  .account .language svg { display: none; }
+  nav { max-width: 100%; }
+  .gate { padding: 12px; }
+  .buttons { flex-wrap: wrap; }
+  .filters select { min-width: 0; }
+}
+@media (max-width: 355px) {
+  .account small { display: none; }
+  .gate section { padding: 18px; }
+  .gate input { min-width: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] .inside, .problem, .notice {
+    animation: appear 150ms ease-out;
+  }
+  button { transition: background-color 120ms, color 120ms; }
+}
+@keyframes appear {
+  from { opacity: 0.6; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
 }
