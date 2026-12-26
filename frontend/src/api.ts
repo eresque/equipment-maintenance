@@ -1,3 +1,4 @@
+import { report } from './diagnostics'
 export class Failure extends Error {
   constructor(
     message: string,
@@ -21,6 +22,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, key?:
     })
     if (response.status === 204) return undefined as T
     if (response.status === 401 && path !== '/session') window.dispatchEvent(new Event('session-expired'))
+    if (response.status === 429) throw new Failure('Слишком много попыток. Попробуйте позже', 429)
+    if (response.status >= 500) report('server')
     if (response.status >= 500)
       throw new Failure('Сервис временно недоступен. Повторите попытку', response.status)
     const data = await response.json()
@@ -28,6 +31,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, key?:
     return data
   } catch (err) {
     if (err instanceof Failure) throw err
+    report('network')
     throw new Failure('Нет связи с сервером. Повторите попытку', 0)
   }
 }

@@ -1,5 +1,8 @@
+import { translate as tr } from './preferences'
+import { Notice } from './shared'
+import { locale } from './preferences'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Boxes, Plus } from 'lucide-react'
+import { AlertTriangle, Boxes, Plus } from 'lucide-react'
 import { api } from './api'
 import { roles, type Named, type Profile, type Equipment } from './model'
 import { Dialog } from './shared'
@@ -118,19 +121,19 @@ export function Catalog({
       setPending(false)
     }
   }
-  if (error) return <p role="alert">{error}</p>
-  if (loading) return <p role="status">Загрузка…</p>
+  if (error) return <Notice message={error} />
+  if (loading) return <p role="status">{tr('Загрузка…')}</p>
   if (audit)
     return (
       <section className="audit">
-        {!logs.length && <p>Пока нет записей</p>}
+        {!logs.length && <p>{tr('Пока нет записей')}</p>}
         {logs.map((l) => (
           <div key={l.id}>
             <b>
-              {entities[l.entity]} №{l.entity_id} · {operations[l.action]}
+              {tr(entities[l.entity])} №{l.entity_id} · {tr(operations[l.action])}
             </b>
             <span>
-              {l.login} · {new Date(l.occurred_at).toLocaleString('ru-RU')}
+              {l.login} · {new Date(l.occurred_at).toLocaleString(locale)}
             </span>
           </div>
         ))}
@@ -141,11 +144,11 @@ export function Catalog({
       {writer && (
         <button className="primary scope" onClick={() => open({})}>
           <Plus />
-          Добавить
+          {tr('Добавить')}
         </button>
       )}
       <div className="machines">
-        {!rows.length && <p>Нет записей</p>}
+        {!rows.length && <p>{tr('Нет записей')}</p>}
         {rows.map((o) => (
           <section className="entry" key={o.id}>
             <Boxes />
@@ -155,18 +158,18 @@ export function Catalog({
               {o.name}
             </h3>
             {o.model && <p>{o.model}</p>}
-            {o.role && <p>{roles[o.role]}</p>}
+            {o.role && <p>{tr(roles[o.role])}</p>}
             <small>{sites.find((s) => s.id === o.site_id)?.name}</small>
-            {o.active === false && <b>{machines ? 'Архив' : 'Доступ отключён'}</b>}
+            {o.active === false && <b>{machines ? tr('Архив') : tr('Доступ отключён')}</b>}
             <div className="buttons">
               {machines && (
                 <button className="secondary" onClick={() => show(o.id)}>
-                  Заявки
+                  {tr('Заявки')}
                 </button>
               )}
               {writer && (
                 <button className="secondary" onClick={() => open(o)}>
-                  Изменить
+                  {tr('Изменить')}
                 </button>
               )}
             </div>
@@ -174,20 +177,26 @@ export function Catalog({
         ))}
       </div>
       {edit && (
-        <Dialog title={entities[section]} close={() => setEdit(null)}>
+        <Dialog title={tr(entities[section])} close={() => setEdit(null)}>
           <form onSubmit={save}>
             {confirm ? (
-              <p>Удалить категорию «{edit.name}»?</p>
+              <div className="warning" role="status">
+                <AlertTriangle aria-hidden="true" />
+                <div>
+                  <strong>{tr('Подтверждение удаления')}</strong>
+                  <p>{tr('Удалить категорию')} «{edit.name}»? {tr('Это действие нельзя отменить.')}</p>
+                </div>
+              </div>
             ) : (
               <>
                 <label>
-                  {accounts ? 'Имя' : 'Название'}
+                  {accounts ? tr('Имя') : tr('Название')}
                   <input name="name" defaultValue={edit.name} required maxLength={100} />
                 </label>
                 {accounts && (
                   <>
                     <label>
-                      Логин
+                      {tr('Логин')}
                       <input
                         name="login"
                         autoComplete="off"
@@ -197,7 +206,7 @@ export function Catalog({
                       />
                     </label>
                     <label>
-                      {edit.id ? 'Новый пароль (необязательно)' : 'Пароль от 12 символов'}
+                      {edit.id ? tr('Новый пароль (необязательно)') : tr('Пароль от 12 символов')}
                       <input
                         autoComplete="new-password"
                         name="password"
@@ -208,11 +217,11 @@ export function Catalog({
                       />
                     </label>
                     <label>
-                      Роль
+                      {tr('Роль')}
                       <select name="role" defaultValue={edit.role || 'operator'}>
                         {Object.entries(roles).map(([v, s]) => (
                           <option key={v} value={v}>
-                            {s}
+                            {tr(s)}
                           </option>
                         ))}
                       </select>
@@ -222,30 +231,30 @@ export function Catalog({
                 {machines && (
                   <>
                     <label>
-                      Инвентарный номер
+                      {tr('Инвентарный номер')}
                       <input name="inventory_no" required maxLength={50} defaultValue={edit.inventory_no} />
                     </label>
                     <label>
-                      Модель
+                      {tr('Модель')}
                       <input name="model" defaultValue={edit.model} maxLength={100} />
                     </label>
                   </>
                 )}
                 {(accounts || machines) && (
                   <>
-                    <Choice name="site_id" label="Участок" options={sites} initial={edit.site_id} />
+                    <Choice name="site_id" label={tr('Участок')} options={sites} initial={edit.site_id} />
                     <label className="toggle">
                       <input type="checkbox" name="active" defaultChecked={edit.active ?? true} />
-                      {machines ? 'Активно (снимите для архивации)' : 'Доступ разрешён'}
+                      {machines ? tr('Активно (снимите для архивации)') : tr('Доступ разрешён')}
                     </label>
                   </>
                 )}
               </>
             )}
-            {invalid && <p role="alert">{invalid}</p>}
+            {invalid && <Notice message={invalid} />}
             <div className="buttons">
               <button className="primary" disabled={pending}>
-                {confirm ? 'Подтвердить удаление' : 'Сохранить'}
+                {confirm ? tr('Подтвердить удаление') : tr('Сохранить')}
               </button>
               {edit.id && section === 'categories' && (
                 <button
@@ -256,7 +265,7 @@ export function Catalog({
                     setConfirm(!confirm)
                   }}
                 >
-                  {confirm ? 'Назад' : 'Удалить'}
+                  {confirm ? tr('Назад') : tr('Удалить')}
                 </button>
               )}
             </div>

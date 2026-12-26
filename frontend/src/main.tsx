@@ -1,3 +1,6 @@
+import { translate as tr } from './preferences'
+import { Notice } from './shared'
+import { locale, applyLanguage, queuePreferences, rememberQueue } from './preferences'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -32,7 +35,7 @@ import {
   type Equipment,
 } from './model'
 import { api, Failure } from './api'
-import { Dialog, Brand } from './shared'
+import { Dialog, Brand, Language, Recovery } from './shared'
 import { Details, NewTicket, Deadline, Status } from './ticket'
 import { Catalog } from './catalog'
 
@@ -49,6 +52,8 @@ function Avatar({ name }: { name: string }) {
 }
 
 function App() {
+  const [, updateLanguage] = useState(locale)
+  const language = <Language onChange={() => updateLanguage(locale)} />
   const [user, setUser] = useState<Profile | null>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,7 +66,7 @@ function App() {
       })
     function expire() {
       setUser(null)
-      setError('Сеанс истёк. Войдите снова')
+      setError(tr('Сеанс истёк. Войдите снова'))
     }
     window.addEventListener('session-expired', expire)
     return () => window.removeEventListener('session-expired', expire)
@@ -86,58 +91,65 @@ function App() {
       setUser(null)
       setError('')
     } catch {
-      setError('Не удалось выйти. Проверьте соединение и повторите попытку')
+      setError(tr('Не удалось выйти. Проверьте соединение и повторите попытку'))
     }
   }
   if (user === undefined)
     return (
       <main className="wrap top" role="status">
-        Загрузка профиля…
+        {tr('Загрузка профиля…')}
       </main>
     )
   if (!user)
     return (
       <main className="gate">
         <section>
-          <Brand />
-          <h1>Вход в систему</h1>
-          <p>Заявки на обслуживание оборудования</p>
+          <div className="line"><Brand />{language}</div>
+          <h1>{tr('Вход в систему')}</h1>
+          <p>{tr('Заявки на обслуживание оборудования')}</p>
           <form onSubmit={login}>
             <label>
-              Логин
+              {tr('Логин')}
               <input name="login" autoComplete="username" required autoFocus />
             </label>
             <label>
-              Пароль
+              {tr('Пароль')}
               <input type="password" name="password" autoComplete="current-password" required />
             </label>
-            {error && <p role="alert">{error}</p>}
+            {error && <Notice message={error} />}
             <button className="primary" disabled={busy}>
-              {busy ? 'Входим…' : 'Войти'}
+              {busy ? tr('Входим…') : tr('Войти')}
             </button>
           </form>
         </section>
       </main>
     )
-  return <Workspace key={user.id} user={user} logout={logout} sessionError={error} />
+  return <Workspace key={user.id} user={user} logout={logout} sessionError={error} language={language} />
 }
 
 function Workspace({
   user,
   logout,
   sessionError,
+  language,
 }: {
   user: Profile
   logout: () => void
   sessionError: string
+  language: React.ReactNode
 }) {
   const role = user.role
   const admin = role === 'admin'
   const [view, setView] = useState(admin ? 'accounts' : 'queue')
-  const [filter, setFilter] = useState('all')
+  const preferenceKey = 'queue.' + role + '.' + user.id
+  const [initial] = useState(() => queuePreferences(preferenceKey))
+  const [filter, setFilter] = useState(initial.filter)
   const [q, setQ] = useState('')
-  const [priority, setPriority] = useState('')
-  const [order, setOrder] = useState('id')
+  const [priority, setPriority] = useState(initial.priority)
+  const [order, setOrder] = useState(initial.order)
+  useEffect(() => {
+    if (!admin) rememberQueue(preferenceKey, filter, priority, order)
+  }, [admin, preferenceKey, filter, priority, order])
   const [tech, setTech] = useState('')
   const [machine, setMachine] = useState('')
   const [page, setPage] = useState(1)
@@ -156,9 +168,18 @@ function Workspace({
     !admin && /^#\d+$/.test(location.hash) ? Number(location.hash.slice(1)) : null,
   )
   const open = (id: number | 'add' | null) => {
-    history.replaceState(null, '', typeof id === 'number' ? '#' + id : '/')
+    if (typeof id === 'number') history.pushState({ ticket: id }, '', '#' + id)
+    else if (history.state?.ticket) history.back()
+    else if (location.hash) history.replaceState(null, '', '/')
     setModal(id)
   }
+  useEffect(() => {
+    function restore() {
+      if (!admin) setModal(/^#\d+$/.test(location.hash) ? Number(location.hash.slice(1)) : null)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [admin])
   const params = queryString(q, filter, priority, tech, machine, page, order)
   const registry = role === 'dispatcher' || role === 'operator'
   useEffect(() => {
@@ -228,11 +249,11 @@ function Workspace({
     }
   }, [registry, revision, role, view])
   const stats = [
-    { key: 'all', name: 'Все заявки', icon: Layers },
-    { key: 'new', name: 'Новые', icon: Inbox },
-    { key: 'working', name: 'В работе', icon: Wrench },
-    { key: 'review', name: 'На проверке', icon: CircleCheck },
-    { key: 'late', name: 'Просрочены', icon: AlertTriangle },
+    { key: 'all', name: tr('Все заявки'), icon: Layers },
+    { key: 'new', name: tr('Новые'), icon: Inbox },
+    { key: 'working', name: tr('В работе'), icon: Wrench },
+    { key: 'review', name: tr('На проверке'), icon: CircleCheck },
+    { key: 'late', name: tr('Просрочены'), icon: AlertTriangle },
   ]
 
   function resetFilters() {
@@ -254,13 +275,13 @@ function Workspace({
   function save(t: Ticket) {
     open(null)
     go('queue')
-    setMessage('Заявка №' + t.id + ' · ' + states[t.status])
+    setMessage(tr('Заявка №') + t.id + ' · ' + tr(states[t.status]))
   }
   const tabs: Record<string, string> = admin
-    ? { accounts: 'Пользователи', sites: 'Участки', categories: 'Категории', audit: 'Аудит' }
+    ? { accounts: tr('Пользователи'), sites: tr('Участки'), categories: tr('Категории'), audit: tr('Аудит') }
     : {
-        queue: role === 'technician' ? 'Мои работы' : role === 'operator' ? 'Мои заявки' : 'Очередь заявок',
-        ...(registry ? { equipment: 'Оборудование' } : {}),
+        queue: role === 'technician' ? tr('Мои работы') : role === 'operator' ? tr('Мои заявки') : tr('Очередь заявок'),
+        ...(registry ? { equipment: tr('Оборудование') } : {}),
       }
   return (
     <>
@@ -271,17 +292,18 @@ function Workspace({
             {Object.entries(tabs).map(([key, title]) => (
               <button key={key} aria-pressed={view === key} onClick={() => go(key)}>
                 {key === 'queue' ? <ClipboardList /> : key === 'equipment' ? <Boxes /> : null}
-                {key === 'queue' ? 'Заявки' : title}
+                {key === 'queue' ? tr('Заявки') : title}
               </button>
             ))}
           </nav>
           <div className="account">
+            {language}
             <Avatar name={user.name} />
             <div>
-              <small>{roles[role]}</small>
+              <small>{tr(roles[role])}</small>
               <b>{user.login}</b>
             </div>
-            <button className="icon" aria-label="Выйти" title="Выйти" onClick={logout}>
+            <button className="icon" aria-label={tr('Выйти')} title={tr('Выйти')} onClick={logout}>
               <LogOut />
             </button>
           </div>
@@ -291,11 +313,11 @@ function Workspace({
         <div className="line top">
           <span>
             <CalendarDays />
-            {new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+            {new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}
           </span>
           <button onClick={refresh}>
             <RotateCcw />
-            Обновить
+            {tr('Обновить')}
           </button>
         </div>
         <div className="line heading">
@@ -303,16 +325,17 @@ function Workspace({
           {role === 'operator' && (
             <button className="primary" onClick={() => open('add')}>
               <Plus />
-              Новая заявка
+              {tr('Новая заявка')}
             </button>
           )}
         </div>
-        {(error || sessionError) && <p role="alert">{sessionError || error}</p>}
+        {(error || sessionError) && <Notice message={sessionError || error} />}
         {message && (
           <div className="notice" role="status">
-            <Check />
+            <Check aria-hidden="true" />
+            <strong>{tr('Сохранено')}</strong>
             {message}
-            <button className="icon" aria-label="Скрыть" onClick={() => setMessage('')}>
+            <button className="icon" aria-label={tr('Скрыть')} onClick={() => setMessage('')}>
               <X />
             </button>
           </div>
@@ -333,7 +356,7 @@ function Workspace({
           <>
             {machine && (
               <button className="secondary scope" onClick={resetFilters}>
-                {equipment.find((e) => String(e.id) === machine)?.inventory_no || 'Оборудование'} · Все заявки{' '}
+                {equipment.find((e) => String(e.id) === machine)?.inventory_no || tr('Оборудование')} · {tr('Все заявки')}{' '}
                 <X />
               </button>
             )}
@@ -364,25 +387,25 @@ function Workspace({
                     type="search"
                     maxLength={100}
                     value={q}
-                    aria-label="Поиск заявок"
+                    aria-label={tr('Поиск заявок')}
                     onChange={(e) => {
                       setPage(1)
                       setQ(e.target.value)
                     }}
-                    placeholder="Номер, оборудование или описание"
+                    placeholder={tr('Номер, оборудование или описание')}
                   />
                 </label>
                 <div className="filters">
                   {role === 'dispatcher' && (
                     <select
-                      aria-label="Исполнитель"
+                      aria-label={tr('Исполнитель')}
                       value={tech}
                       onChange={(e) => {
                         setPage(1)
                         setTech(e.target.value)
                       }}
                     >
-                      <option value="">Все техники</option>
+                      <option value="">{tr('Все техники')}</option>
                       {techs.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.name}
@@ -391,57 +414,57 @@ function Workspace({
                     </select>
                   )}
                   <select
-                    aria-label="Статус"
+                    aria-label={tr('Статус')}
                     value={filter}
                     onChange={(e) => {
                       setPage(1)
                       setFilter(e.target.value)
                     }}
                   >
-                    <option value="all">Все статусы</option>
+                    <option value="all">{tr('Все статусы')}</option>
                     {Object.entries(states).map(([v, s]) => (
                       <option key={v} value={v}>
-                        {s}
+                        {tr(s)}
                       </option>
                     ))}
-                    <option value="late">Просрочены</option>
+                    <option value="late">{tr('Просрочены')}</option>
                   </select>
                   <select
-                    aria-label="Приоритет"
+                    aria-label={tr('Приоритет')}
                     value={priority}
                     onChange={(e) => {
                       setPage(1)
                       setPriority(e.target.value)
                     }}
                   >
-                    <option value="">Все приоритеты</option>
+                    <option value="">{tr('Все приоритеты')}</option>
                     {Object.entries(priorities).map(([v, s]) => (
                       <option key={v} value={v}>
-                        {s}
+                        {tr(s)}
                       </option>
                     ))}
                   </select>
                   <select
-                    aria-label="Сортировка"
+                    aria-label={tr('Сортировка')}
                     value={order}
                     onChange={(e) => {
                       setPage(1)
                       setOrder(e.target.value)
                     }}
                   >
-                    <option value="id">Сначала новые</option>
-                    <option value="due_at">По сроку</option>
-                    <option value="priority">По приоритету</option>
+                    <option value="id">{tr('Сначала новые')}</option>
+                    <option value="due_at">{tr('По сроку')}</option>
+                    <option value="priority">{tr('По приоритету')}</option>
                   </select>
                 </div>
               </div>
               <div className="grid titles">
                 <span>№</span>
-                <span>Заявка и оборудование</span>
-                <span>Статус</span>
-                <span>Приоритет</span>
-                <span>Исполнитель</span>
-                <span>Срок</span>
+                <span>{tr('Заявка и оборудование')}</span>
+                <span>{tr('Статус')}</span>
+                <span>{tr('Приоритет')}</span>
+                <span>{tr('Исполнитель')}</span>
+                <span>{tr('Срок')}</span>
               </div>
               {results.map((t) => (
                 <button className="grid item" key={t.id} onClick={() => open(t.id)}>
@@ -459,7 +482,7 @@ function Workspace({
                     ) : (
                       <>
                         <i className={'p' + t.priority} />
-                        {priorities[t.priority]}
+                        {tr(priorities[t.priority])}
                       </>
                     )}
                   </span>
@@ -470,9 +493,9 @@ function Workspace({
                         {t.technician}
                       </>
                     ) : role === 'dispatcher' && t.status === 'new' ? (
-                      <span className="assign">Назначить</span>
+                      <span className="assign">{tr('Назначить')}</span>
                     ) : (
-                      <span className="muted">Не назначен</span>
+                      <span className="muted">{tr('Не назначен')}</span>
                     )}
                   </span>
                   <Deadline ticket={t} />
@@ -480,25 +503,25 @@ function Workspace({
                 </button>
               ))}
               {!loading && !error && !results.length && (
-                <div className="empty">
+                <div className="empty" role="status">
                   <CircleDashed />
-                  <h3>Заявки не найдены</h3>
+                  <h2>{tr('Заявки не найдены')}</h2>
                   <button className="secondary" onClick={resetFilters}>
                     <ListFilter />
-                    Сбросить фильтры
+                    {tr('Сбросить фильтры')}
                   </button>
                 </div>
               )}
               <footer>
-                <span>{loading ? 'Загрузка…' : queueFailed ? 'Очередь недоступна' : 'Найдено ' + total}</span>
+                <span>{loading ? tr('Загрузка…') : queueFailed ? tr('Очередь недоступна') : tr('Найдено ') + total}</span>
                 {(total > 25 || page > 1) && (
                   <div className="buttons">
                     <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                      Назад
+                      {tr('Назад')}
                     </button>
                     {page}
                     <button disabled={page * 25 >= total} onClick={() => setPage(page + 1)}>
-                      Далее
+                      {tr('Далее')}
                     </button>
                   </div>
                 )}
@@ -508,16 +531,17 @@ function Workspace({
         )}
       </main>
       {typeof modal === 'number' && (
-        <Dialog title={'Заявка №' + modal} close={() => open(null)}>
+        <Dialog title={tr('Заявка №') + modal} close={() => open(null)}>
           <Details id={modal} role={role} save={save} refresh={refresh} />
         </Dialog>
       )}
       {modal === 'add' && (
-        <Dialog title="Новая заявка" close={() => open(null)}>
+        <Dialog title={tr('Новая заявка')} close={() => open(null)}>
           <NewTicket equipment={equipment} save={save} initial={machine ? Number(machine) : undefined} />
         </Dialog>
       )}
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+applyLanguage()
+createRoot(document.getElementById('root')!).render(<Recovery><App /></Recovery>)

@@ -1,3 +1,6 @@
+import { translate as tr } from './preferences'
+import { Notice } from './shared'
+import { locale } from './preferences'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Clock3 } from 'lucide-react'
 import {
@@ -20,15 +23,15 @@ export function Status({ ticket: t }: { ticket: Ticket }) {
   return (
     <span className={'status ' + t.status}>
       <i />
-      {states[t.status]}
+      {tr(states[t.status])}
     </span>
   )
 }
 
 export function Deadline({ ticket: t }: { ticket: Ticket }) {
-  if (!t.due_at) return <span className="muted">Без срока</span>
+  if (!t.due_at) return <span className="muted">{tr('Без срока')}</span>
   const [day, time] = localTime(new Date(t.due_at)).split('T')
-  const label = day === localTime(new Date()).slice(0, 10) ? 'Сегодня' : day.split('-').reverse().join('.')
+  const label = day === localTime(new Date()).slice(0, 10) ? tr('Сегодня') : day.split('-').reverse().join('.')
   return (
     <span className={t.overdue ? 'overdue' : 'deadline'}>
       {t.overdue && <Clock3 size={14} />}
@@ -52,7 +55,7 @@ export function Choice({
       {label}
       <select name={name} defaultValue={initial} required>
         <option disabled value="">
-          Выберите
+          {tr('Выберите')}
         </option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -84,7 +87,7 @@ export function NewTicket({
       equipment_id: Number(data.get('equipment_id')),
       description: String(data.get('description')).trim(),
     }
-    if (!body.description) return setError('Опишите неисправность')
+    if (!body.description) return setError(tr('Опишите неисправность'))
     setBusy(true)
     setError('')
     try {
@@ -99,24 +102,24 @@ export function NewTicket({
     <form onSubmit={add}>
       <Choice
         name="equipment_id"
-        label="Оборудование"
+        label={tr('Оборудование')}
         initial={initial}
         options={equipment.map((e) => ({ ...e, name: e.inventory_no + ' · ' + e.name }))}
       />
       <label>
-        Описание неисправности
+        {tr('Описание неисправности')}
         <textarea
-          placeholder="Что произошло и при каких условиях?"
+          placeholder={tr('Что произошло и при каких условиях?')}
           required
           maxLength={500}
           name="description"
         />
       </label>
-      {error && <p role="alert">{error}</p>}
+      {error && <Notice message={error} />}
       <button disabled={busy || !equipment.length} className="primary">
-        Создать заявку
+        {tr('Создать заявку')}
       </button>
-      {!equipment.length && <p>На участке нет активного оборудования</p>}
+      {!equipment.length && <p>{tr('На участке нет активного оборудования')}</p>}
     </form>
   )
 }
@@ -179,7 +182,7 @@ export function Details({
       active = false
     }
   }, [url, role, revision])
-  if (!ticket) return error ? <p role="alert">{error}</p> : <p role="status">Загрузка карточки…</p>
+  if (!ticket) return error ? <Notice message={error} /> : <p role="status">{tr('Загрузка карточки…')}</p>
   const t = ticket
   const keys = allowed(role, t.status)
   async function act(e: FormEvent<HTMLFormElement>) {
@@ -193,7 +196,7 @@ export function Details({
     if (action === 'assign') {
       const due = new Date(val('due_at'))
       if (!Number.isFinite(due.getTime()) || due <= new Date() || due.getFullYear() > 9999) {
-        setError('Укажите корректный будущий срок')
+        setError(tr('Укажите корректный будущий срок'))
         const field = form.elements.namedItem('due_at') as HTMLInputElement
         field.focus()
         return
@@ -239,19 +242,19 @@ export function Details({
       {t.technician && (
         <dl>
           <div>
-            <dt>Исполнитель</dt>
+            <dt>{tr('Исполнитель')}</dt>
             <dd>{t.technician}</dd>
           </div>
           <div>
-            <dt>Категория</dt>
+            <dt>{tr('Категория')}</dt>
             <dd>{t.category}</dd>
           </div>
           <div>
-            <dt>Приоритет</dt>
-            <dd>{t.priority && priorities[t.priority]}</dd>
+            <dt>{tr('Приоритет')}</dt>
+            <dd>{t.priority && tr(priorities[t.priority])}</dd>
           </div>
           <div>
-            <dt>Срок</dt>
+            <dt>{tr('Срок')}</dt>
             <dd>
               <Deadline ticket={t} />
             </dd>
@@ -262,23 +265,23 @@ export function Details({
         <form onSubmit={act}>
           {keys.includes('assign') && (
             <>
-              <h4>Назначение работы</h4>
+              <h4>{tr('Назначение работы')}</h4>
               <div className="pair">
-                <Choice name="category_id" label="Категория" options={categories} />
+                <Choice name="category_id" label={tr('Категория')} options={categories} />
                 <label>
-                  Приоритет
+                  {tr('Приоритет')}
                   <select name="priority" defaultValue="medium">
                     {Object.entries(priorities).map(([v, s]) => (
                       <option key={v} value={v}>
-                        {s}
+                        {tr(s)}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
-              <Choice name="technician_id" label="Исполнитель" options={technicians} />
+              <Choice name="technician_id" label={tr('Исполнитель')} options={technicians} />
               <label>
-                Срок завершения
+                {tr('Срок завершения')}
                 <input
                   type="datetime-local"
                   name="due_at"
@@ -292,29 +295,29 @@ export function Details({
           )}
           {keys.includes('submit') && (
             <label>
-              Результат работы или комментарий
+              {tr('Результат работы или комментарий')}
               <textarea name="note" maxLength={500} required />
             </label>
           )}
           {keys.includes('cancel') && (
             <>
               <label>
-                Описание неисправности
+                {tr('Описание неисправности')}
                 <textarea name="description" defaultValue={t.description} maxLength={500} />
               </label>
               <label>
-                Причина отмены
+                {tr('Причина отмены')}
                 <textarea name="reason" maxLength={500} />
               </label>
             </>
           )}
           {keys.includes('return') && (
             <label>
-              Причина возврата (только для доработки)
+              {tr('Причина возврата (только для доработки)')}
               <textarea name="reason" maxLength={500} />
             </label>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <Notice message={error} />}
           {conflict ? (
             <button
               type="button"
@@ -324,26 +327,26 @@ export function Details({
                 refresh()
               }}
             >
-              Обновить карточку
+              {tr('Обновить карточку')}
             </button>
           ) : (
             <div className="buttons">
               {keys.map((k, i) => (
                 <button disabled={busy} value={k} key={k} className={i ? 'secondary' : 'primary'}>
-                  {actions[k][2]}
+                  {tr(actions[k][2])}
                 </button>
               ))}
             </div>
           )}
         </form>
       )}
-      <h4>История заявки</h4>
+      <h4>{tr('История заявки')}</h4>
       <ol>
         {events.map((e) => (
           <li key={e.version}>
-            <b>{labels[e.action]}</b> · {e.actor}
+            <b>{tr(labels[e.action])}</b> · {e.actor}
             <small>
-              {new Date(e.occurred_at).toLocaleString('ru-RU')} · {states[e.next_status]}
+              {new Date(e.occurred_at).toLocaleString(locale)} · {tr(states[e.next_status])}
             </small>
             {e.reason || e.text}
           </li>
