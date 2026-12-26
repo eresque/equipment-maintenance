@@ -80,3 +80,48 @@ test('План: даты идут по порядку, продолжитель�
   }
   assert.equal(total, 44)
 })
+
+test('Аудит охватывает все критерии курсовой и четыре блока практик', () => {
+  const audit = read('docs/defense-audit.md')
+  const rows = [...audit.matchAll(/^\| (\d+) \| ([^|]+) \| ([^|]+) \| (.+) \|$/gm)]
+  assert.deepEqual(rows.map(row => +row[1]), Array.from({length: 30}, (_, i) => i + 1))
+  for (const [, id, , status, evidence] of rows) {
+    assert.ok(['Есть', 'Частично', 'Открыто', 'Дополнительно'].includes(status), id)
+    if (status === 'Есть') assert.match(evidence, /\]\(|`git /, id)
+  }
+  const counts = ['Есть', 'Частично', 'Открыто', 'Дополнительно'].map(
+    status => rows.filter(row => row[3] === status).length,
+  )
+  const summary = audit.match(/По (\d+) критериям.*?, (\d+) закрыты частично, (\d+) остаются открытыми и (\d+) относится/)
+  assert.ok(summary, 'Итог по статусам')
+  assert.deepEqual(counts, summary.slice(1).map(Number))
+  const blocks = [...audit.matchAll(/^\| (\d+–\d+) \|/gm)]
+  assert.deepEqual(blocks.map(row => row[1]), ['1–2', '3–5', '6–8', '9–16'])
+})
+
+test('Числа из протокола защиты воспроизводятся без прогрева и отдельных залпов', () => {
+  const audit = read('docs/defense-audit.md')
+  function windows(file) {
+    const data = JSON.parse(read('bench/results/' + file + '.json'))
+    return Object.keys(data).filter(key => /^run\d+$/.test(key)).map(key => data[key].routes)
+  }
+  const before = windows('before')
+  const after = windows('after')
+  const control = ['before-1', 'after-1', 'after-2', 'before-2'].flatMap(id => windows('control-' + id))
+  assert.deepEqual([before.length, after.length, control.length], [3, 3, 4])
+  const number = n => n.toLocaleString('ru-RU').replaceAll('\u00a0', ' ')
+  for (const series of [before, after, control]) {
+    const routes = series.flatMap(run => Object.values(run))
+    assert.ok(routes.every(route => route.errors === 0 && route.n > 0))
+    const count = routes.reduce((sum, route) => sum + route.n, 0)
+    assert.ok(audit.includes(number(count)), 'Число запросов ' + count)
+  }
+  const median = series => series.map(run => run.queue.p95).sort((a, b) => a - b)[1]
+  assert.ok(audit.includes('с ' + number(median(before)) + ' до ' + number(median(after)) + ' мс'))
+  const bytes = series => [...new Set(series.map(run => run.queue.bytes))]
+  const previous = bytes([...before, control[0], control[3]])
+  const current = bytes([...after, control[1], control[2]])
+  assert.equal(previous.length, 1)
+  assert.equal(current.length, 1)
+  assert.ok(audit.includes('с ' + number(previous[0]) + ' до ' + number(current[0]) + ' байт'))
+})
