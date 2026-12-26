@@ -26,6 +26,7 @@
 | Новая | `POST /requests/{id}/cancel` | Автор указал причину | Отменена |
 | Новая | `POST /requests/{id}/assign` | Диспетчер выбрал категорию, приоритет, срок и активного техника | Назначена |
 | Назначена | `POST /requests/{id}/start` | Назначенный техник начал работу | В работе |
+| В работе | `POST /requests/{id}/comments` | Назначенный техник добавил комментарий | В работе |
 | В работе | `POST /requests/{id}/submit` | Назначенный техник описал выполненную работу | На проверке |
 | На проверке | `POST /requests/{id}/return` | Диспетчер объяснил причину возврата | В работе |
 | На проверке | `POST /requests/{id}/accept` | Диспетчер принял результат | Закрыта |
@@ -70,6 +71,13 @@ erDiagram
     ACCOUNT ||--o{ REQUEST_EVENT : performs
     REQUEST ||--o{ WORK_LOG : includes
     ACCOUNT ||--o{ WORK_LOG : writes
+    REQUEST_EVENT ||--o| WORK_LOG : describes
+    ACCOUNT ||--o{ SESSION : opens
+    ACCOUNT ||--o{ AUDIT : acts
+    SUMMARY_EPOCH {
+        boolean singleton PK
+        uuid revision
+    }
     REQUEST {
         int id PK
         int equipment_id FK
@@ -80,6 +88,9 @@ erDiagram
         string status
         string priority
         datetime due_at
+        datetime created_at
+        string retry_key
+        string initial_description
         int version
     }
     REQUEST_EVENT {
@@ -107,7 +118,12 @@ erDiagram
 | CATEGORY | id, уникальное name. Удаление при наличии связанных заявок возвращает 409 |
 | REQUEST | id служит номером. author_id и equipment_id обязательны и неизменны. description от 1 до 500 символов после удаления крайних пробелов. version начинается с 1 и увеличивается при успешной команде. created_at и due_at хранятся с часовым поясом |
 | REQUEST_EVENT | Первичный ключ id, уникальная пара request_id и version, actor_id, action, previous_status, next_status, occurred_at и reason. При создании previous_status пуст. Изменение и удаление событий через API запрещены |
-| WORK_LOG | id, request_id, author_id, created_at, kind (comment или result), text от 1 до 500 символов. Новая попытка сдачи добавляет запись |
+| WORK_LOG | id, request_id, version, author_id, created_at, kind (comment или result), text от 1 до 500 символов. Уникальная пара request_id и version ссылается на событие. Новая попытка сдачи добавляет запись |
+| SESSION | token_hash служит первичным ключом. account_id ссылается на пользователя, expires_at ограничивает время действия |
+| AUDIT | id, actor_id, action, entity, entity_id, occurred_at. Пользователь связан внешним ключом. Тип и номер объекта остаются в журнале после удаления свободной категории |
+| SUMMARY_EPOCH | Одна техническая строка с ключом singleton. Триггер обновляет UUID revision при записи в requests. Связи с отдельной заявкой по внешнему ключу нет |
+
+У REQUEST пара author_id и retry_key уникальна. При повторной отправке сервер сверяет оборудование и initial_description. Это позволяет распознать повтор даже после редактирования текущего описания. Физические имена таблиц и ограничения заданы в миграциях 001 и 002.
 
 Состояния API по порядку основного процесса — new, assigned, working, review, closed. Для отмены — cancelled. Приоритеты low, medium, high. Время передаётся по ISO 8601 с явным смещением. До уточнения регламента в первой версии переназначение исключено. Оба диспетчера видят оба участка, оператор видит только своё авторство, техник — свои назначения. В административном аудите исключаются секреты.
 
@@ -130,5 +146,8 @@ erDiagram
 | POST /requests/{id}/submit, POST /requests/{id}/comments | Вместе с version передать result или text соответственно. Комментарий оставляет статус прежним. Запись работ и событие сохраняются вместе |
 | POST /requests/{id}/return, POST /requests/{id}/cancel | version и обязательная reason от 1 до 500 символов |
 | GET /summary | Счётчики по состояниям и просрочкам для доступных пользователю записей |
+| GET /technicians | Для диспетчера — список активных техников с полями id и name |
+| GET /audit | Для администратора — до 200 последних действий, начиная с наибольшего id |
+| GET /health | Без входа. При успешном запросе к БД возвращает 200 и `{"ok":true}`. Доступность Redis проверяет монитор |
 
 Граница транзакции — проверка версии, запись заявки, результата при наличии, события и ключа повтора при создании. [Кэш сводки](performance.md) использует версию, которую SQL-триггер меняет в транзакции с заявкой. После отката остаётся старая версия. [OpenAPI](http://127.0.0.1:8080/api/docs) · [Тесты на PostgreSQL](testing.md).
